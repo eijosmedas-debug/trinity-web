@@ -26,10 +26,11 @@ const CHANCE = { any: { green: .72, blue: .23, red: .05 }, better: { blue: .85, 
    pack or box with a red one: up by 5 a pack and 10 a Premium Box, and it starts over when red turns up.
    The red card that always lies in a Premium Box is no luck: it counts as a card, but starts nothing over. */
 const SURE = 25, PER = 5;
+/* price: in credits, the only way to pay until a payment provider is connected. kr: kept for that day, and shown nowhere. */
 const PRODUCTS = [
-  { id: 'pack', name: 'Augment Pack', kr: 9, packs: 1, text: ['5 augments', '1 is blue or better, guaranteed'] },
-  { id: 'box', name: 'Augment Box', kr: 69, packs: 9, text: ['9 Augment Packs, 45 augments', '1 in every pack is blue or better, guaranteed'] },
-  { id: 'premium', name: 'Premium Box', kr: 129, packs: 0, text: ['10 augments: 1 red and 3 blue guaranteed', '1 hero portrait, 1 title and 1 turn token', '2 animations', '2 surprises from the whole store'] },
+  { id: 'pack', name: 'Augment Pack', price: 500, kr: 9, packs: 1, text: ['5 augments', '1 is blue or better, guaranteed'] },
+  { id: 'box', name: 'Augment Box', price: 3900, kr: 69, packs: 9, text: ['9 Augment Packs, 45 augments', '1 in every pack is blue or better, guaranteed'] },
+  { id: 'premium', name: 'Premium Box', price: 7000, kr: 129, packs: 0, text: ['10 augments: 1 red and 3 blue guaranteed', '1 hero portrait, 1 title and 1 turn token', '2 animations', '2 surprises from the whole store'] },
 ];
 /* The loot of a Premium Box: animations and surprises, each with these chances. instead: Vision coins, when you own every one of that rarity. */
 const LOOT = { chance: { green: .77, blue: .2, red: .03 }, animations: 2, surprises: 2, instead: { green: 75, blue: 175, red: 400 } };

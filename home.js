@@ -334,7 +334,7 @@ function drawLeaders() {
 }
 
 /* ---------- shop ---------- */
-const kr = n => `${n} kr`;
+const inCash = n => `<span class="cost">${CASH}${num(n)}</span>`;      // a price in credits
 function boardItem(id) {
   const b = W.BOARDS[id], open = boardOpen(id), on = P.board === id, how = open ? on ? 'On your table' : 'Use this board' : b.price ? `${num(b.price)} credits or ${cost(b.vision)}` : b.earn;
   return `<button class="board ${b.legend ? 'legend ' : ''}${on ? 'on' : ''} ${open ? '' : 'shut'}" data-do="board:${id}" aria-pressed="${on}"><img src="art/board-${id}.webp" alt=""><span>${b.name}${b.legend ? '<em>Legendary</em>' : ''}<small>${how}</small></span>${open ? '' : ico('lock', 'lk')}</button>`;
@@ -376,9 +376,9 @@ function drawShop() {
   const from = pitySeen ?? P.dry; pitySeen = P.dry;
   if (from !== P.dry) setTimeout(() => pityTo($('home').querySelector('.pity'), P.dry), 350);
   if (!calm.matches) load3D();
-  return hub('shop', `<div class="main">${pages}${waiting() ? `<div class="purse"><span><b>${waiting()}</b> to open</span><p>They are waiting on your Packs page.</p><button class="pill" data-go="packs">To your packs</button></div>` : ''}<h1 class="title">Buy packs</h1><p class="trial">This is a trial shop. No payment is connected, so nothing is charged.</p>
+  return hub('shop', `<div class="main">${pages}${waiting() ? `<div class="purse"><span><b>${waiting()}</b> to open</span><p>They are waiting on your Packs page.</p><button class="pill" data-go="packs">To your packs</button></div>` : ''}<h1 class="title">Buy packs</h1><p class="trial">Paid with credits, which you earn from daily quests, the battle pass and tournaments. You have ${num(P.coins)}.</p>
     ${pity(from)}
-    <div class="wares">${W.PRODUCTS.map(p => `<section class="cut ware"><button class="wpic" data-do="buy:${p.id}" aria-label="Look at ${p.name}"><img src="art/shop-${p.id}.webp" alt=""></button><h2>${p.name}</h2><ul>${p.text.map(t => `<li>${t}</li>`).join('')}</ul><button class="buy" data-do="buy:${p.id}"><small>${p.id === 'box' ? '9 packs' : p.id === 'pack' ? '1 pack' : '1 box'}</small>${kr(p.kr)}</button></section>`).join('')}</div>
+    <div class="wares">${W.PRODUCTS.map(p => `<section class="cut ware"><button class="wpic" data-do="buy:${p.id}" aria-label="Look at ${p.name}"><img src="art/shop-${p.id}.webp" alt=""></button><h2>${p.name}</h2><ul>${p.text.map(t => `<li>${t}</li>`).join('')}</ul><button class="buy ${P.coins < p.price ? 'short' : ''}" data-do="buy:${p.id}"><small>${p.id === 'box' ? '9 packs' : p.id === 'pack' ? '1 pack' : '1 box'}</small>${inCash(p.price)}</button></section>`).join('')}</div>
     <h3>Playboards<small>For your table. Bought with credits or Vision coins, or earned</small></h3><div class="boards">${Object.keys(W.BOARDS).map(boardItem).join('')}</div>
     <h3>Chances<small>In every pack</small></h3><p class="none">Four cards: ${W.RARITY.map(r => `${Math.round(W.CHANCE.any[r] * 100)}% ${r}`).join(', ')}. The guaranteed card: ${['blue', 'red'].map(r => `${Math.round(W.CHANCE.better[r] * 100)}% ${r}`).join(', ')}.</p><p class="none">Red card guarantee: at least 1 red card in every ${W.SURE} cards, from packs and boxes together. The count starts over when you get a red card by luck. The red card that always comes in a Premium Box counts as one of the 25, but does not start the count over.</p><p class="none">Premium Box: each animation and each surprise is ${W.RARITY.map(r => `${Math.round(W.LOOT.chance[r] * 100)}% ${RARE[r].toLowerCase()}`).join(', ')}. You never get one you own already. If you own them all, you get Vision coins instead.</p></div>`);
 }
@@ -799,12 +799,13 @@ function openBox(id, free = false) {
     box.querySelector('.flip').focus({ preventScroll: true });
   };
   const buy = () => {
-    if (free) { if (!P.stock[id]) return; P.stock[id]--; }
+    if (got) return;
+    if (free) { if (!P.stock[id]) return; P.stock[id]--; } else { if (P.coins < p.price) return; P.coins -= p.price; }
     got = W.open(id, { portraits: P.portraits, titles: P.titles, tokens: P.tokens, effects: P.effects, boards: P.boards, dry: P.dry }); isNew = take(got);
     const extras = [['portrait', 'Hero portrait'], ['title', 'Title'], ['token', 'Turn token']].filter(([k]) => id === 'premium' && got[k]);
     pages = [...got.packs.map(x => ({ cards: x })), ...(extras.length ? [{ extras }] : []), ...(got.loot ? [{ loot: got.loot }] : [])];
     if (free) { scene?.own(); dlg.classList.add('paid'); return burst(); }
-    TrinitySound?.play('paid'); approved(dlg); dlg.classList.add('paid'); scene?.own();
+    TrinitySound?.play('paid'); approved(dlg, 'Bought'); dlg.classList.add('paid'); scene?.own();
     box.querySelector('.step').innerHTML = `${p.name}<small>Purchased</small>`; const f = box.querySelector('.foot'); f.innerHTML = '';
     setTimeout(() => { if (!f.isConnected) return; f.innerHTML = '<button class="gold" data-x="open">Open</button>'; f.firstChild.focus(); if (!still) f.firstChild.animate({ opacity: [0, 1] }, 250); }, still ? 0 : PAID);
     if (!still) box.querySelector('.step small').animate([{ transform: 'scale(1.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.25,1)' });
@@ -835,9 +836,9 @@ function openBox(id, free = false) {
   };
   const show = () => {
     box.className = scene ? 'showing' : '';
-    box.innerHTML = `<p class="step">${p.name}<small>${scene ? 'Drag to turn it' : p.text[0]}</small></p>${scene ? '' : `${RAYS}<button class="goods" aria-label="${p.name}"><img src="art/shop-${id}.webp" alt=""></button>`}` + foot(`<button class="quiet" data-x="done">${free ? 'Later' : 'Back to the shop'}</button><button class="gold" data-x="buy">${free ? 'Open' : `Buy for ${kr(p.kr)}`}</button>${free ? '' : '<p>Trial shop: nothing is charged.</p>'}`);
+    box.innerHTML = `<p class="step">${p.name}<small>${scene ? 'Drag to turn it' : p.text[0]}</small></p>${scene ? '' : `${RAYS}<button class="goods" aria-label="${p.name}"><img src="art/shop-${id}.webp" alt=""></button>`}` + foot(`<button class="quiet" data-x="done">${free ? 'Later' : 'Back to the shop'}</button><button class="gold" data-x="buy" ${free || P.coins >= p.price ? '' : 'disabled'}>${free ? 'Open' : `Buy for ${inCash(p.price)}`}</button>${free ? '' : `<p>${P.coins >= p.price ? `You have ${num(P.coins)} credits.` : `You have ${num(P.coins)} credits, ${num(p.price - P.coins)} short. Daily quests, the battle pass and tournaments give more.`}</p>`}`);
     if (!still && !scene) box.querySelector('.goods').animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.8,.25,1)' });
-    box.querySelector('.foot .gold').focus();
+    (box.querySelector('.foot .gold:not(:disabled)') || box.querySelector('.foot button')).focus();
   };
   box.onclick = e => {
     if (box.className === 'flying') return scene?.skip();      // a click during the show goes straight to the cards
