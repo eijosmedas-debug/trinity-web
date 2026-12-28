@@ -116,7 +116,7 @@ function quests() {
 function weekly() {
   const week = W.weekOf();
   if (P.week.id !== week) { P.week = { id: week, paid: [] }; save(); }
-  return W.weeklyFor(week).map(q => ({ ...q, at: Math.min(q.of, Math.floor(P.week[q.id] || 0)), done: (P.week[q.id] || 0) >= q.of, paid: P.week.paid.includes(q.id) }));
+  return W.weeklyFor(week).map(q => ({ ...q, ...(q.id === 'crowd' && tier() < 2 ? { text: 'Win against 2 opponents' } : {}), at: Math.min(q.of, Math.floor(P.week[q.id] || 0)), done: (P.week[q.id] || 0) >= q.of, paid: P.week.paid.includes(q.id) }));
 }
 /* Every challenge at the first step that is not paid yet, or at its last. */
 const challenges = () => W.CHALLENGES.map(c => { const paid = c.goals.filter((_, i) => P.won.includes(c.id + i)).length, step = Math.min(2, paid), of = c.goals[step], at = c.at(P); return { ...c, step, all: paid === 3, of, now: Math.min(of, at), done: paid < 3 && at >= of, ...W.STEPS[step] }; });
@@ -959,7 +959,8 @@ function result(ranking, set = false) {
   P.coins += coins;
   P.points = Math.max(tier() * TIER, P.points + gain + extra); P.best = Math.max(P.best, P.points); P.xp += xp + bonus; P.pass.xp += xp; if (boost) P.pass.boost--;
   const mayhemOn = window.TrinityHome.mayhem, air = window.TrinityHome.mode === 'airstrike', add = (k, n) => { P.week[k] = (P.week[k] || 0) + n; };
-  add('match', 1); add('cards', counted); add('beat', of - place); add('min', Math.min(W.XP.most, clock / 6e4)); if (won) add('win', 1); if (won && of >= 5) add('crowd', 1); if (air) add('air', 1); if (set) { add('set', 1); P.sets++; } if (won && air) P.airWins++;
+  add('match', 1); add('cards', counted); add('beat', of - place); add('min', Math.min(W.XP.most, clock / 6e4)); if (won) add('win', 1); if (won && of >= (before.tier < 2 ? 3 : 5)) add('crowd', 1);      // below Silver nobody meets more than 2
+  if (air) add('air', 1); if (set) { add('set', 1); P.sets++; } if (won && air) P.airWins++;
   if (felled >= W.FEATS.all.least && felled === of - 1) P.sweeps++;
   P.games++; P.places += place; P.cards += counted; P.quests.cards += counted; P.quests.match++;
   if (won) { P.wins++; P.quests.win++; P.streak++; P.longest = Math.max(P.longest, P.streak); if (of === 6) P.crowd++; if (run.six) P.lucky++; if (!run.led) P.phantom++; if (run.behind) P.underdog++; } else P.streak = 0;

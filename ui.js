@@ -3663,13 +3663,19 @@ $('seats').addEventListener('pointerup', e => { const s = e.target.closest?.('.s
 
 /* ---------- setup ---------- */
 /* 'rank': members from about your own rank, who play as well as that rank does. The others are always as strong as it says. */
-/* A new number of opponents every game, 1 to 5, unless you choose them yourself. A whole match in Mayhem is played with the same ones. */
+/* How many you meet follows from your rank, and a rank once reached is never lost. Below Silver: always 2. Silver: 2 or 4, as likely.
+   From Gold on: 5, a full table, in a quarter of the games, and otherwise 2 or 4. From Silver on you may also choose them yourself.
+   A whole match in Mayhem is played with the same ones. */
+const novice = () => TrinityHome.tier() < 2;
+const howMany = (tier, rnd = Math.random) => (tier < 2 ? 2 : tier > 2 && rnd() < .25 ? 5 : rnd() < .5 ? 4 : 2);
 let anyone = store.get('random-foes', true) !== false;
 let foes = store.get('foes', ['rank', 'rank']).filter(l => l === 'rank' || LEVELS[l]);
 if (!foes.length) foes = ['rank'];
 if (!store.get('ranked-foes', false)) { foes = foes.map(() => 'rank'); store.set('ranked-foes', true); store.set('foes', foes); }      // the skill used to be chosen by hand
 function drawFoes() {
-  $('s-random').checked = anyone; $('foes').hidden = $('b-add').hidden = anyone; $('foes').textContent = '';
+  const own = !anyone && !novice(), said = TrinityHome.tier();
+  $('s-random').checked = !own; $('s-random').disabled = novice(); $('foes').hidden = $('b-add').hidden = !own;
+  $('foes-text').textContent = said < 2 ? '2 players from about your own rank. From Silver on you can meet 4, and from Gold on 5. Then you can also choose your opponents here.' : `${said === 2 ? '2 or 4 players, as likely as each other' : '5 players in one game out of four, otherwise 2 or 4'}, from about your own rank and different ones every game. A Mayhem match is played with the same ones all the way.`; $('foes').textContent = '';
   foes.forEach((level, i) => {
     const row = document.createElement('div');
     row.className = 'foe';
@@ -3685,7 +3691,7 @@ function drawFoes() {
 const STAY = new Set(['play', 'chain', 'swapHands', 'block', 'spark', 'eliminate', 'aug']);      // what can happen between choosing hands to swap with
 let table = null;                                    // who sits at a tournament table; otherwise the players from the setup
 let cast = null, met = [];                            // who came: the same ones for a whole match in Mayhem, otherwise somebody new
-const lineup = () => { if (table) return table; if (!cast) { cast = company(anyone ? Array(1 + Math.floor(Math.random() * 5)).fill('rank') : foes, TrinityHome.rank(), met); met = cast.map(f => f.name); } return cast; };
+const lineup = () => { if (table) return table; if (!cast) { cast = company(anyone || novice() ? Array(howMany(TrinityHome.tier())).fill('rank') : foes, TrinityHome.rank(), met); met = cast.map(f => f.name); } return cast; };
 function newGame() {
   tally.hide();
   store.set('foes', foes); store.set('speed', $('s-speed').value);

@@ -575,3 +575,5 @@ body.theatre :is(#under, #magic, #fx) { z-index: 72; } .sc { position: absolute;
 #clock.on > span { opacity: 1; } #clock.on > b { visibility: visible; } #tip { order: 0; } #actions { order: 2; }
 #clock.low i { background: linear-gradient(90deg, #a51722, #ff5a57); } #clock.low > b { border-color: #ff6a66; background: #7d1119; color: #fff; }
 @media (max-width: 760px) { #clock > b { position: absolute; top: 7px; right: 10px; width: 46px; font-size: 18px; } #tip { padding-right: 56px; } }
+
+.switch:has(input:disabled) { cursor: default; } .switch input:disabled { opacity: .55; cursor: default; }
