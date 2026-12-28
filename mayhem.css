@@ -152,4 +152,4 @@ body:has(#draft.dilemma:not([hidden])) :is(#cards .card, .tray[data-p="0"], .sea
 
 .mx-clock { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px auto 0; width: min(420px, 82vw); transition: opacity .2s; } .mx-clock.done { opacity: 0; }
 .mx-clock > span { flex: 1; height: 9px; border: 1px solid #ffe3a666; border-radius: 9px; background: #000a; overflow: hidden; } .mx-clock i { display: block; height: 100%; background: linear-gradient(90deg, #c98a2b, #ffe3a6); transform-origin: 0 50%; transition: transform .1s linear; }
-.mx-clock > b { width: 1.6em; color: #ffe9bf; font: 700 24px/1 var(--serif); font-variant-numeric: tabular-nums; } .mx-clock.low i { background: linear-gradient(90deg, #a51722, #ff5a57); } .mx-clock.low > b { color: #ff7d78; }
+.mx-clock > b { width: 2.2em; color: #ffe9bf; font: 700 24px/1 var(--serif); font-variant-numeric: tabular-nums; } .mx-clock.low i { background: linear-gradient(90deg, #a51722, #ff5a57); } .mx-clock.low > b { color: #ff7d78; }

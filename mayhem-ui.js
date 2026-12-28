@@ -60,10 +60,10 @@ function awaitPick(items, timed) {
     c.addEventListener('click', take); c.nextElementSibling.addEventListener('click', take); takes[i] = take;
   }); if (timed) countDown(cards, () => over, () => takes[Math.floor(Math.random() * takes.length)]()); });
 }
-/* 10 seconds, from the moment that all cards lie open. Then one of them is taken at random. */
-const PICK_MS = 10000;
+/* 2 minutes, from the moment that all cards lie open. Then one of them is taken at random. */
+const PICK_MS = 120000;
 function countDown(cards, over, end) {
-  const bar = el('div', 'mx-clock', `<span><i></i></span><b>${PICK_MS / 1000}</b>`), fill = bar.querySelector('i'), num = bar.lastChild;
+  const bar = el('div', 'mx-clock', `<span><i></i></span><b>${T.clockText(PICK_MS / 1000)}</b>`), fill = bar.querySelector('i'), num = bar.lastChild;
   $('draft').querySelector('header').append(bar);
   let left = PICK_MS, was = performance.now(), last = 0;
   const beat = setInterval(() => {
@@ -71,7 +71,7 @@ function countDown(cards, over, end) {
     if (over() || !bar.isConnected || $('draft').hidden) { clearInterval(beat); bar.classList.add('done'); return; }
     if (!T.paused() && cards.every(c => c.classList.contains('up'))) left -= d;
     const s = Math.max(0, Math.ceil(left / 1000));
-    fill.style.transform = `scaleX(${Math.max(0, left / PICK_MS)})`; num.textContent = s; bar.classList.toggle('low', s <= 5);
+    fill.style.transform = `scaleX(${Math.max(0, left / PICK_MS)})`; num.textContent = T.clockText(s); bar.classList.toggle('low', s <= 10);
     if (s !== last && s && s <= 5 && !T.paused()) sfx('tick', { last: s === 1 }); last = s;
     if (left <= 0) { clearInterval(beat); bar.classList.add('done'); document.querySelector('.mx-zoom')?.remove(); end(); }
   }, 100);

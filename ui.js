@@ -110,7 +110,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let boxesNow = [];
 const MX = TrinityMayhemUI({ safeText: s => safeText(s),
   $, wait, calm, sfx: (...a) => sfx(...a), M: window.TrinityMagic || new Proxy({}, { get: () => () => {}, set: () => true }), say: (...a) => say(...a), big: (...a) => big(...a), animate: (...a) => animate(...a), move: (...a) => move(...a),
-  paused: () => paused(), planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
+  paused: () => paused(), clockText: s => clockText(s), planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
   nameOf, verb, plural: (...a) => plural(...a), ordinal: n => ordinal(n), cardName: c => cardName(c), canHover: matchMedia('(hover: hover)'),
   get game() { return game; }, get speed() { return speed; }, get large() { return large; }, get waiting() { return waiting; }, get sel() { return sel; }, set sel(v) { sel = v; }, set zeroing(v) { zeroing = v; }, set newest(v) { newest = v; }, get boxes() { return boxesNow; }, get aloft() { return aloft; }, get heroes() { return heroes; }, el: id => els.get(id), caption: n => caption(n),
   lift() { shown = starters = true; layout(); }, mend: () => mendIsle(), wreck: d => wreck(d), raise: (...a) => raise(...a), aimAt: (...a) => aimAt(...a), revived(i) { if (i === 0) shown = true; if (game.champion === i) game.champion = null; if (isle) { isle.pads = game.alive().map(p => p.i); isle.dirty = true; } },
@@ -1635,10 +1635,11 @@ const human = {
 Object.assign(human, MX.agent);
 
 /* ---------- the clock ----------
-   20 seconds for your turn, which also covers what the turn asks of you. It stands still while cards move, while a window is
-   open and while the page is out of sight. A question late in the turn always gets SPARE. When time is up you draw a card and
-   the turn ends; a question is answered for you. Questions during somebody else's turn have ASK_MS each. */
-const TURN_MS = 20000, ASK_MS = 10000, SPARE = 6000;
+   1 minute 20 for your turn, which also covers what the turn asks of you. It stands still while cards move, while a window is
+   open and while the page is out of sight. A question late in the turn always gets SPARE. When time is up you pass, without
+   the card of the round; only a penalty that is due is still taken; a question is answered for you. Questions during somebody else's turn have ASK_MS each. */
+const TURN_MS = 80000, ASK_MS = 30000, SPARE = 10000;
+const clockText = s => (s < 60 ? s : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 const paused = () => document.hidden || !!document.querySelector('dialog[open]') || !!openedBox();
 const clock = (() => {
   const box = $('clock'), stand = new Bot('medium'), any = l => l[Math.floor(Math.random() * l.length)], jobs = [];
@@ -1661,8 +1662,8 @@ const clock = (() => {
       const o = w.options;
       return answer(w.kind === 'color' ? await stand.color(g, me(), {}) : w.kind === 'zero' ? any(o.flatMap(x => x.hand)) : any(o.filter(x => x.i).length ? o.filter(x => x.i) : o));
     }
-    if (job.name === 'rest' || job.name === 'turn' && !g.due && (g.drewThisTurn || fatal())) return answer({ type: 'pass' });
-    if (job.name === 'turn') return answer({ type: 'draw' });
+    if (job.name === 'rest' || job.name === 'turn' && !g.due) return answer({ type: 'pass' });
+    if (job.name === 'turn') return answer({ type: 'draw' });      // the penalty of the 7s or 3s
     if (job.name === 'more') { answer(null); return layout(); }
     const v = await reply(job.name, job.args);
     if (g === game && waiting === w) { answer(v); layout(); }
@@ -1674,7 +1675,7 @@ const clock = (() => {
     box.classList.toggle('on', on && (!race || !!race.hint)); if (!on) return;
     if (!paused()) left -= d;
     const s = Math.max(0, Math.ceil(left / 1000));
-    fill.style.transform = `scaleX(${Math.max(0, left / full)})`; num.textContent = s; box.classList.toggle('low', s <= 5);
+    fill.style.transform = `scaleX(${Math.max(0, left / full)})`; num.textContent = clockText(s); box.classList.toggle('low', s <= 10);
     if (s !== last && s && s <= 5 && !paused()) sfx('tick', { last: s === 1 }); last = s;
     if (left <= 0 && !(drag?.on && left > -1500)) over(job);
   }, 100);
