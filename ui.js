@@ -110,7 +110,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let boxesNow = [];
 const MX = TrinityMayhemUI({ safeText: s => safeText(s),
   $, wait, calm, sfx: (...a) => sfx(...a), M: window.TrinityMagic || new Proxy({}, { get: () => () => {}, set: () => true }), say: (...a) => say(...a), big: (...a) => big(...a), animate: (...a) => animate(...a), move: (...a) => move(...a),
-  paused: () => paused(), clockText: s => clockText(s), planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
+  wish: id => TrinityOnline.wish(id), paused: () => paused(), clockText: s => clockText(s), planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
   nameOf, verb, plural: (...a) => plural(...a), ordinal: n => ordinal(n), cardName: c => cardName(c), canHover: matchMedia('(hover: hover)'),
   get game() { return game; }, get speed() { return speed; }, get large() { return large; }, get waiting() { return waiting; }, get sel() { return sel; }, set sel(v) { sel = v; }, set zeroing(v) { zeroing = v; }, set newest(v) { newest = v; }, get boxes() { return boxesNow; }, get aloft() { return aloft; }, get heroes() { return heroes; }, el: id => els.get(id), caption: n => caption(n),
   lift() { shown = starters = true; layout(); }, mend: () => mendIsle(), wreck: d => wreck(d), raise: (...a) => raise(...a), aimAt: (...a) => aimAt(...a), revived(i) { if (i === 0) shown = true; if (game.champion === i) game.champion = null; if (isle) { isle.pads = game.alive().map(p => p.i); isle.dirty = true; } },
@@ -753,7 +753,7 @@ function makeSeats() {
   for (const p of game.players.slice(1)) {
     const b = document.createElement('button');
     b.className = 'seat'; b.id = 'seat' + p.i; b.type = 'button'; b.disabled = true;
-    b.innerHTML = `<i class="hero" title="${looks[p.i].rank}${TrinityRoster.person(p.name) ? `, ${TrinityRoster.STYLE[TrinityRoster.person(p.name).style].name}` : ''}. Click for their profile">${looks[p.i].html}</i><div><strong></strong>${KEY}</div><small></small><span class="n"></span><em class="turns" hidden></em>`;
+    b.innerHTML = `<i class="hero" title="${looks[p.i].rank}${p.agent.person ? '" data-none="' : TrinityRoster.person(p.name) ? `, ${TrinityRoster.STYLE[TrinityRoster.person(p.name).style].name}` : ''}. Click for their profile">${looks[p.i].html}</i><div><strong></strong>${KEY}</div><small></small><span class="n"></span><em class="turns" hidden></em>`;
     b.querySelector('strong').textContent = p.name;
     b.addEventListener('click', () => { if (waiting?.kind === 'target' && waiting.options.includes(p)) answer(p); });
     $('seats').append(b);
@@ -944,7 +944,7 @@ function tip(bad) {
     race: starts() ? `You start. Play any card, on either pile.${early() ? ' You can draw a card first.' : ''}` : 'Go! Play a card with the same number as either pile.',
     turn: game.due && fatal() ? `${answers() ? `Play a ${game.strike ? 3 : 7} to send ${game.strike ? 'the discard pile' : 'the penalty'} on` : 'Use an augment'}. Taking ${plural(owing(), 'card')} would eliminate you.` : game.strike ? `Play a 3 to send it on, or take the discard pile (${owing()}) and then play.` : game.pending ? `${me().hand.some(c => game.canPlay(me(), [c])) ? `Play a 7 to pass on ${game.pending + 2}, or draw` : 'Use an augment, or draw'} ${plural(owing(), 'card')} and then play.` : playableNow().size
       ? innerWidth < 760 ? 'Your turn. Drag a card to the pile, or double-tap it. Equal numbers can go together.' : 'Your turn. Drag a card towards the pile, or double-click it. Pick several with the same number to play them together.' : game.drewThisTurn ? 'Nothing fits. Pass the turn.' : full() ? 'Nothing fits. One more card eliminates you, so pass.' : 'Nothing fits. Draw a card or pass.',
-    rest: `You have played. ${[game.mayDraw() && !full() && 'Draw a card', game.mayUse(me()) && 'use an augment'].filter(Boolean).join(' or ').replace(/^u/, 'U')}, or end your turn.`,
+    rest: `${game.loans?.some(l => l.by === 0) ? 'Your hand is laid aside.' : 'You have played.'} ${[game.mayDraw() && !full() && 'Draw a card', game.mayUse(me()) && 'use an augment'].filter(Boolean).join(' or ').replace(/^u/, 'U')}, or end your turn.`,
     discard: `Click a card in your hand, or pull it up a little, to discard it${waiting.left > 1 ? `: ${waiting.left} to go` : ''}.`,
     cards: waiting.text, ask: waiting.text,
     zero: waiting.why ? 'Click a face-down card to take it.' : `Click a face-down card to discard it${waiting.left > 1 ? `: ${waiting.left} to go` : ''}.`,
@@ -1160,7 +1160,7 @@ function refusal(spot, cards) {
   if (kind === 'cards') return 'Click the cards instead.';
   if (kind === 'race') return game.canOpen(me(), cards, k) ? '' : 'The opening card must have the same number as the pile.';
   if (kind === 'more') return k !== game.active || !cards.every(c => waiting.options.includes(c)) ? `Only another ${waiting.n} can join, on the same pile.` : '';
-  if (kind === 'rest') return 'You have played already. End your turn when you are ready.';
+  if (kind === 'rest') return 'Nothing more can be played this turn. End your turn when you are ready.';
   if (kind !== 'turn') return 'It is not your turn yet.';
   if (k !== game.active) return 'That pile is turned away. Play on the glowing pile.';
   return game.canPlay(me(), cards) ? '' : game.why;
@@ -1517,7 +1517,7 @@ function setPace(v) {
 }
 const paintPace = () => { for (const e of document.querySelectorAll('[name=pace]')) e.checked = e.value === $('s-speed').value; };
 function setStaying(on, keep = true) {
-  staying = on; if (keep) store.set('stay', on);
+  staying = on; TrinityOnline.staying(on); if (keep) store.set('stay', on);
   for (const e of document.querySelectorAll('[data-stay]')) e.checked = on;
   if (!on && waiting?.kind === 'rest') passNow();
 }
@@ -1640,7 +1640,7 @@ Object.assign(human, MX.agent);
    the card of the round; only a penalty that is due is still taken; a question is answered for you. Questions during somebody else's turn have ASK_MS each. */
 const TURN_MS = 80000, ASK_MS = 30000, SPARE = 10000;
 const clockText = s => (s < 60 ? s : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-const paused = () => document.hidden || !!document.querySelector('dialog[open]') || !!openedBox();
+const paused = () => !TrinityOnline.table && (document.hidden || !!document.querySelector('dialog[open]') || !!openedBox());      // with others at the table nobody can stop the clock
 const clock = (() => {
   const box = $('clock'), stand = new Bot('medium'), any = l => l[Math.floor(Math.random() * l.length)], jobs = [];
   let left = TURN_MS, full = TURN_MS, late = false, was = 0, last = 0;
@@ -3487,6 +3487,7 @@ const on = {
     back.textContent = cup ? 'To the tournament' : 'Dashboard'; back.hidden = !!cup && !cup.go;
     $('end-cup').hidden = !cup; $('end-cup').className = cup?.out ? 'out' : ''; if (cup) $('end-cup').innerHTML = `<b>${cup.head}</b><span>${cup.text}</span>`;
     if (set) { $('end-title').textContent = set.title; $('end-title').classList.toggle('won', set.done ? set.mine : mine.place === 1); matchDone = set.done; if (set.note) $('end-gain').insertAdjacentHTML('afterbegin', `<p class="mx-note">${set.note}</p>`); }
+    const net = TrinityOnline.table; go.hidden = !!net && !TrinityOnline.lead; if (net) { back.textContent = 'Back to the party'; if (go.hidden) $('end-gain').insertAdjacentHTML('afterbegin', '<p class="mx-note"></p>'), $('end-gain').firstChild.textContent = `${TrinityOnline.leader} decides about the next game.`; }
     $('end').returnValue = '';
     const flips = [...$('end-gain').querySelectorAll('.flip')]; flips.forEach(b => b.addEventListener('click', () => MX.zoom(b.dataset.id, $('end'))));
     $('end-log').replaceChildren(...[...$('log-list').children].map(e => e.cloneNode(true))); $('end-log').parentElement.scrollTop = 0;
@@ -3644,6 +3645,7 @@ function chat(type, d, g) {
   else if ((type === 'finish' || type === 'duelWon') && d.p) { i = d.p; what = 'won'; odds = .9; }
   else if (type === 'play' && d.p && alive.length > 1 && !g.rules.royale && [1, 2].includes(g.players[d.p].hand.length)) { i = d.p; what = 'low'; odds = .35; }
   if (i === null || Math.random() > odds || Date.now() - spokeAt < 9000 || swapping || zeroing || holding || waiting?.kind === 'target') return;
+  if (g.players[i].agent.person) return;      // they speak for themselves
   const who = TrinityRoster.person(g.players[i].name), lines = who && TrinityRoster.STYLE[who.style].say[what]; if (!lines) return;
   const n = lately.has(who.name + what) ? 1 - lately.get(who.name + what) : Math.round(Math.random()); lately.set(who.name + what, n);
   spokeAt = Date.now(); speak(i, lines[n]);
@@ -3659,7 +3661,7 @@ function speak(i, text) {
   setTimeout(() => { if (calm.matches) return e.remove(); e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).finished.then(() => e.remove(), () => e.remove()); }, 2600);
 }
 /* Who is that? A click on somebody's portrait at the table shows their profile. The seat itself is only a button while you choose somebody. */
-$('seats').addEventListener('pointerup', e => { const s = e.target.closest?.('.seat'), i = s && +s.id.slice(4); if (!i || !s.disabled || !e.target.closest('.hero') || waiting && ['target', 'zero'].includes(waiting.kind) || drag?.on) return; TrinityHome.person(game.players[i].name); });
+$('seats').addEventListener('pointerup', e => { const s = e.target.closest?.('.seat'), i = s && +s.id.slice(4); if (!i || !s.disabled || !e.target.closest('.hero') || waiting && ['target', 'zero'].includes(waiting.kind) || drag?.on || game.players[i].agent.person) return; TrinityHome.person(game.players[i].name); });
 
 /* ---------- setup ---------- */
 /* 'rank': members from about your own rank, who play as well as that rank does. The others are always as strong as it says. */
@@ -3695,7 +3697,8 @@ const lineup = () => { if (table) return table; if (!cast) { cast = company(anyo
 function newGame() {
   tally.hide();
   store.set('foes', foes); store.set('speed', $('s-speed').value);
-  speed = +$('s-speed').value;
+  const net = TrinityOnline.table;      // a game with others: it stands on the server, and this is a copy of it
+  speed = net ? net.speed : +$('s-speed').value;
   document.documentElement.style.setProperty('--t', 0.58 * Math.min(1.2, speed) + 's');
   if (game) game.dead = true;
   waiting = drag = stray = dropped = holding = picks = pull = null; sel = []; hover = null; newest = new Set(); shown = starters = false; flying = new Map();
@@ -3709,7 +3712,7 @@ function newGame() {
     e.innerHTML = added.length ? TrinityTitles.tour(mode, augs, added, nameOfMode) : TrinityTitles.title(mode, augs); e.classList.toggle('toured', added.length > 0);
     e.setAttribute('aria-label', [TrinityHome.modeTitle(mode, augs) || nameOfMode(mode), ...added.map(nameOfMode)].join(', '));
   };
-  const g = new Kind([{ name: 'You', agent: human, human: true }, ...lineup().map(f => ({ name: f.name, agent: new Bot(f.level, f.who) }))], {
+  const at = [{ name: 'You', agent: human, human: true }, ...lineup().map(f => ({ name: f.name, agent: net ? f : new Bot(f.level, f.who) }))], how = {
     rules: Trinity.MODES[mode].rules, ...(mayhem ? MX.begin(lineup().length + 1) : {}),
     // A game that was replaced simply never gets an answer again.
     emit: async (type, data) => {
@@ -3729,7 +3732,7 @@ function newGame() {
       if (g.dead) await new Promise(() => {});
     },
     sleep: async (n, kind) => { await wait(kind === 'race' ? n : n * 750 * speed); if (g.dead) await new Promise(() => {}); },
-  });
+  }, g = net ? TrinityOnline.sit(Kind, at, how) : new Kind(at, how);
   game = g; g.mode = mode; clock.clear();
   entitle(); $('mode-name').hidden = false; $('mode-name').classList.toggle('stacked', lineup().length > 3);
   paintPace();
@@ -3738,9 +3741,19 @@ function newGame() {
   M.warm();
   makeCards();
   makeSeats();
+  if (net?.resume) { shown = starters = true; curtain = null; }
   layout();
-  g.run();
+  if (net) TrinityOnline.run(human, { emit: how.emit, trade: swapBacks, settle: rejoin, cancel }); else g.run();
 }
+/* Playing with others: two face-down cards change places without anybody seeing it, because one of them turned out to be the other. */
+function swapBacks(a, b) {
+  const x = els.get(a), y = els.get(b), parts = [x, x.firstChild, y, y.firstChild]; parts.forEach(e => { e.style.transition = 'none'; });
+  [x.style.transform, y.style.transform] = [y.style.transform, x.style.transform]; [x.style.zIndex, y.style.zIndex] = [y.style.zIndex, x.style.zIndex]; [x.className, y.className] = [y.className, x.className];
+  void x.offsetWidth; parts.forEach(e => { e.style.transition = ''; });
+}
+/* Back at the table after the connection was lost. */
+function rejoin() { shown = starters = true; bound = !!game.lock; flying.clear(); burning.clear(); sel = []; layout(); tip(); }
+function cancel() { const w = waiting; if (!w) return; sel = []; swapping = null; zeroing = false; holding = null; tally.hide(); $('ask').hidden = true; if (w.kind === 'race') waiting = null; else answer(null); layout(); tip(); }
 function openSetup() { drawFoes(); $('s-mode').value = TrinityHome.mode; $('setup-form').elements['s-aug'].value = TrinityHome.aram ? 'aram' : TrinityHome.mayhem ? 'mayhem' : 'classic'; modeText(); $('setup').returnValue = ''; $('setup').showModal(); }
 
 /* The playboard: a picture under everything, and gold lines that follow the piles. The lines are
@@ -4002,11 +4015,13 @@ async function smash(picture, lay, gone) {
   d.addEventListener('click', e => { if (began && beside(e)) d.close(); began = false; });
   d.addEventListener('close', () => { if (!document.body.classList.contains('playing') && d.returnValue !== 'start') { TrinityHome.setMode($('s-mode').value); setAugs(); } });
 }
-$('setup-form').addEventListener('submit', e => { if (e.submitter?.value === 'start') { e.preventDefault(); if (TrinityHome.partyStop()) return $('setup').close(); TrinityHome.setMode($('s-mode').value); setAugs(); launch(); } });
-$('end').addEventListener('close', async () => { const v = $('end').returnValue, up = TrinityHome.risen(); if (up && FX.rise) { clearStage(); await FX.rise(up); } if (!MX.on() || matchDone) cast = null; if (v === 'again') depart(); else { goHome(); if (v === 'cup') TrinityHome.nextCup(); } });
+$('setup-form').addEventListener('submit', e => { if (e.submitter?.value === 'start') { e.preventDefault(); if (!TrinityHome.leads()) { $('setup').close(); return TrinityHome.partyStop(); } TrinityHome.setMode($('s-mode').value); setAugs(); if (TrinityHome.partyStop()) return $('setup').close(); launch(); } });
+let ending = null;      // what happens after the results, while it does
+$('end').addEventListener('close', () => { ending = afterwards().finally(() => { ending = null; }); });
+async function afterwards() { const v = $('end').returnValue, up = TrinityHome.risen(), net = TrinityOnline.table; if (up && FX.rise) { clearStage(); await FX.rise(up); } if (!MX.on() || matchDone) cast = null; if (net && v === 'again') { say('Dealing the next game.', false); TrinityOnline.start({ again: true, foes: guests(), speed: +$('s-speed').value }); } else if (v === 'next') return; else if (v === 'again') depart(); else { goHome(); if (v === 'cup') TrinityHome.nextCup(); } }
 /* A new rank has the screen to itself: the winner's name and what was said go first. */
 function clearStage() { $('say').textContent = ''; document.querySelectorAll('.talk').forEach(e => e.remove()); for (const e of $('fx').querySelectorAll('.winner, .placing, .champ')) { e.classList.remove('winner', 'placing', 'champ'); e.remove(); } }
-function goHome() { tally.hide(); openBox(null); showLog(false); TrinitySound?.hush(); TrinitySound?.music?.(null); if (game) game.dead = true; game = null; cast = null; MX.reset(); document.body.classList.remove('playing'); eye(null); TrinityHome.open(); }
+function goHome() { if (TrinityOnline.table) TrinityOnline.home(); table = null; tally.hide(); openBox(null); showLog(false); TrinitySound?.hush(); TrinitySound?.music?.(null); if (game) game.dead = true; game = null; cast = null; MX.reset(); document.body.classList.remove('playing'); eye(null); TrinityHome.open(); }
 const running = () => game && !game.dead && !game.ranking?.length;
 // Sound: a click for every button, the switch in the header and the slider in the setup.
 const BIG = '.gold, .play, .enter, .buy, .claim, .toggle, #b-play, #b-start';
@@ -4049,9 +4064,27 @@ for (const s of document.querySelectorAll('[data-sound]')) {      // moving a sl
   if (s.dataset.sound === 'effects') s.addEventListener('change', () => sfx('cards', { n: 3, gap: 90 }));
 }
 drawSound();
-for (const b of ['b-home', 'b-leave']) $(b).addEventListener('click', () => { if (starting) return; openBox(null); if (running()) { $('leave').returnValue = ''; $('leave').showModal(); } else goHome(); });
+for (const b of ['b-home', 'b-leave']) $(b).addEventListener('click', () => { if (starting) return; openBox(null); if (running()) { $('leave-text').textContent = TrinityOnline.table ? 'A computer player takes over your hand, and it will not count in your profile. You stay in the party.' : 'It will not count in your profile.'; $('leave').returnValue = ''; $('leave').showModal(); } else goHome(); });
 $('leave').addEventListener('close', () => { if ($('leave').returnValue === 'go') goHome(); });
 TrinityHome.onplay = launch;
+/* ---------- with others ---------- */
+/* The computer players that fill an open party: as many as your rank would meet, and at least one. */
+function guests() {
+  const people = TrinityOnline.party?.seats.filter(s => s.online).length || 1, room = 6 - people, k = Math.min(room, Math.max(1, 1 + howMany(TrinityHome.tier()) - people)); if (room < 1) return [];
+  return company(anyone || novice() ? Array(k).fill('rank') : foes.slice(0, room), TrinityHome.rank(), met).map(f => ({ name: f.name, level: f.level }));
+}
+TrinityHome.guests = guests;
+TrinityOnline.onbegin = async b => {
+  const now = () => TrinityOnline.table === b, seats = b.seats.slice(1).map(s => { const who = !s.person && TrinityRoster.person(s.name); return { name: s.name, level: s.level, person: !!s.person, look: s.person ? s : null, who: who ? s.level === 'rank' ? who : { ...who, tier: undefined } : undefined }; });
+  if ($('end').open) { $('end').returnValue = 'next'; $('end').close('next'); await wait(0); }
+  while (starting || ending) await wait(100);
+  if (!now()) return;
+  for (const d of document.querySelectorAll('dialog[open]')) if (d !== $('end')) d.close();
+  TrinityHome.sat(b); table = seats;
+  if (b.resume) { TrinitySound?.music?.(null); await TrinityHome.load([{ name: 'You' }, ...seats], null, true); if (game) game.dead = true; TrinityHome.close(); MX.reset(); newGame(); }
+  else if (document.body.classList.contains('playing') && game && !MX.fresh()) depart(); else launch(seats);
+};
+TrinityHome.onquit = () => { if (document.body.classList.contains('playing')) { for (const d of document.querySelectorAll('dialog[open]')) d.close('stay'); goHome(); } };
 TrinityHome.onsetup = openSetup;
 TrinityHome.oncards = openHelp;
 TrinityHome.ondress = dress;

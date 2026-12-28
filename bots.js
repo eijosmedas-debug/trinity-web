@@ -572,12 +572,13 @@ class Bot {
   /* Somebody whose hand lies aside, and who wins on their next turn unless they get cards. */
   runner(game, f) { return !!game.loans?.some(l => l.by === f.i && l.at === f.i) && !f.hand.length && !game.rules.royale; }
   load(game, f) { return f.hand.length + (game.loansAt?.(f.i).length || 0); }
-  /* "Whenever": an EMP when somebody with augments is about to win. */
+  /* "Whenever": an EMP when somebody with augments is about to win, or when a Consumer Loan or a Lucky Wheel is about to win it for them. */
   whenever(game, p) {
     const a = game.ready(p, 'emp');
     if (!a || this.easy && game.random() < .8 || game.random() > .2) return null;
     const threat = game.opponents(p.i).some(f => f.hand.length < Math.min(3, p.hand.length) && f.augs.some(x => !x.max || x.left));
-    return threat && game.canUse(p, a.id, true) ? a.id : null;
+    const own = game.loans.some(l => l.by === p.i) || p.wheel > 0 || p.safe, running = !own && (game.loans.some(l => l.by !== p.i && l.at === l.by) || game.opponents(p.i).some(f => f.wheel >= 4 && f.hand.length < 9));
+    return (threat && !own || running) && game.canUse(p, a.id, true) ? a.id : null;
   }
   /* The longest run of numbers that may be played with Online Guru. */
   longRun(game, p, before) {

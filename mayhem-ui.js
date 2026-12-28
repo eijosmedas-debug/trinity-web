@@ -12,7 +12,9 @@ const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.c
 let match = null, wished = null, open = null;
 /* Called for every new game: the next one of this match, or the first of a new one. */
 function begin(n) {
-  if (!match || match.done || match.wins.length !== n || match.aram !== TrinityHome.aram) match = { wins: Array(n).fill(0), augs: Array.from({ length: n }, () => []), round: 0, drawn: false, aram: TrinityHome.aram };
+  const net = TrinityOnline.table?.match;      // with others the match is kept on the server
+  if (net) { match = { ...net, wins: [...net.wins], augs: [], round: net.round - 1, done: false, aram: TrinityHome.aram }; }
+  else   if (!match || match.done || match.wins.length !== n || match.aram !== TrinityHome.aram) match = { wins: Array(n).fill(0), augs: Array.from({ length: n }, () => []), round: 0, drawn: false, aram: TrinityHome.aram };
   match.round++;
   wished = stage = dealing = null; hideCard(); putDown(); $('draft').hidden = true; $('trays').textContent = '';
   const own = TrinityHome.augments();
@@ -21,6 +23,8 @@ function begin(n) {
   return { augs: match.augs, drawn: match.drawn, pool: i => (i === 0 ? own : null) };
 }
 function reset() { match = stage = dealing = null; hideCard(); putDown(); $('draft').hidden = true; $('trays').textContent = $('fates').textContent = ''; }
+/* The next game starts from the portraits, not from this table. */
+const fresh = () => !!TrinityOnline.table?.match && TrinityOnline.table.match.round === 1;
 function over(ranking) {
   const g = T.game;
   match.drawn = g.modes.some(m => m.id === 'random' && !m.undo);
@@ -292,6 +296,7 @@ async function settle(k) {
 function toPile(e, P) { glide(e, { ...P.pile }, 460); setTimeout(() => e.remove(), calm.matches ? 0 : 450); }
 function toTable(i, P = places(), ms = 520) { glide(stage.seats[i].card, P.big(i), ms); }
 function chosen({ p }) {
+  if (!stage) return;
   const S = stage?.seats[p];
   if (!p || !S || S.card) return;
   const P = places(), k = Math.floor(Math.random() * S.small.length);      // which of the three it was is their secret
@@ -306,6 +311,7 @@ const mineRow = () => { const a = T.game.players[0].augs; return a.length ? `<p 
 /* All have chosen: the cards come to the middle, turn, and lie there for two seconds. Then each goes to its owner. */
 const SHOWN = 2000;
 async function reveal({ chosen, gained }) {
+  if (!stage) { $('draft').hidden = true; return layout(); }
   const g = T.game, box = $('draft');
   const show = (c, id) => { c.className = 'flip ' + rarity(id); c.dataset.id = id; c.querySelector('img').src = pic(id); c.tabIndex = 0; };
   box.onclick = e => { const b = e.target.closest('.flip.up'); if (b) zoom(b.dataset.id); };
@@ -604,7 +610,7 @@ function use(id, card = null) {
   T.takeBack();
   aimed = card;
   if (['turn', 'rest'].includes(T.waiting?.kind)) { T.sel = []; return answer({ type: 'aug', id }); }
-  wished = id;
+  wished = id; T.wish(id);
   say(`${BY[id].name} comes in a moment.`, false);
 }
 /* ---------- pulling one to the middle ----------
@@ -684,6 +690,7 @@ addEventListener('pointerup', e => { if (held && e.pointerId === held.pointer) {
 addEventListener('pointercancel', e => { if (held && e.pointerId === held.pointer) release(false); }, true);
 const agent = {
   async choose(g, p, offer) {
+    if (!stage) { const id = match.drawn ? offer[0].id : await pickOne('Choose an augment', `Game ${match.round}. The first to win ${WINS} games takes the match.`, offer.map(o => ({ id: o.id, src: pic(o.id), name: BY[o.id].name, text: BY[o.id].text, glow: rarity(o.id), tag: o.loan ? 'On loan' : '' }))); $('draft').hidden = true; return id; }      // back after the connection was lost
     const k = match.drawn ? 0 : await awaitPick(offer.map(o => ({ src: pic(o.id), name: BY[o.id].name })), true);
     await settle(k);
     return offer[k].id;
@@ -1153,5 +1160,5 @@ function effect(n, k, quad) {
   if (n === 11 && k > 1 && h('challenger') && !(g.duel && !g.duel.final)) return 'Duel an enemy, and keep only three cards';
   return '';
 }
-return { unshow: hideCard, nest, refuses, usable, use, showDrawn, before, on, begin, reset, over, agent, handlers, zoom, room, below, icons, trays, asides, effect, never, WHY, REASON, BY, get match() { return match; } };
+return { unshow: hideCard, nest, refuses, usable, use, showDrawn, before, on, begin, reset, fresh, over, agent, handlers, zoom, room, below, icons, trays, asides, effect, never, WHY, REASON, BY, get match() { return match; } };
 };

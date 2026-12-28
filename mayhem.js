@@ -18,7 +18,7 @@ const AUGS = [
     ['knight', 'Black Knight', 1, 'turn', 'Choose a colour and lock it until your next turn.'],
     ['double', 'Chain Reaction', 0, 'none', 'When you answer a chain, it doubles for the next player.'],
     ['deadman', 'Dead Mans Hand', 1, 'turn', 'Discard your hand and draw as many new cards.'],
-    ['emp', 'EMP Burst', 1, 'any', 'Disable all augments until your next turn.'],
+    ['emp', 'EMP Burst', 1, 'any', 'End every augment that is running, and disable all augments until your next turn.'],
     ['escape', 'Escape Artist', 0, 'none', 'Forced to draw? Draw half, rounded down.'],
     ['first', 'First Strike', 0, 'none', 'You start the game, whatever the countdown says. Your first play can be any number, and you can draw a card before it.'],
     ['gambit1', 'Gambit', 0, 'none', 'Turns into one random augment.'],
@@ -284,7 +284,7 @@ class Mayhem extends Game {
   async drawCards(p, count, why, from) {
     const cards = from === 'discard' && this.has(p, 'visionary') && this.discard.length && !this.strike ? [this.discard.pop()] : this.take(count);
     p.hand.push(...cards);
-    if (this.reshuffled) { this.reshuffled = false; await this.emit('reshuffle', { empty: true }); }
+    await this.tellShuffled();
     await this.emit('draw', { p: p.i, cards, why });
     await this.checkLimit(p);
     return cards;
@@ -585,9 +585,9 @@ class Mayhem extends Game {
     for (let round = 1; low.length > 1 && round < 50; round++) {
       const shown = [];
       for (const x of low) { const [card] = this.take(1); if (card) shown.push({ p: x.i, card }); }
-      if (this.reshuffled) { this.reshuffled = false; await this.emit('reshuffle', { empty: true }); }
       const least = Math.min(...shown.map(s => s.card.n));
       this.discard.push(...shown.map(s => s.card));
+      await this.tellShuffled();
       if (shown.length < low.length) return true;      // not enough cards for everybody: nobody is out
       low = shown.filter(s => s.card.n === least).map(s => this.players[s.p]);
       await this.emit('stakes', { p: p.i, shown, low: low.map(x => x.i), round });
@@ -701,8 +701,9 @@ class Mayhem extends Game {
       case 'calculated': return p.augs.some(x => x !== mine && x.max && x.left < x.max) || no('None of your other augments has been used.');
       case 'roulette': return this.draw.length + this.discard.length > 0 || no('There are no cards to draw.');
       case 'timeloop': return !p.extra || no('You already have another turn coming.');
-      case 'loan': return !h ? no('You hold no cards.') : this.due && !this.laid ? no('Settle the chain first.') : !this.comesBack(p) || no('Everybody is skipped, so nobody could stop you.');
-      case 'guru': return !p.guru || no('Ready: play a run of numbers.');
+      case 'exit': return !this.turnEnded || no('Nothing can be played any more this turn.');
+      case 'loan': return this.loans.some(l => l.by === p.i) ? no('Your hand is laid aside already.') : !h ? no('You hold no cards.') : this.due && !this.laid ? no('Settle the chain first.') : !this.comesBack(p) || no('Everybody is skipped, so nobody could stop you.');
+      case 'guru': return this.turnEnded ? no('Nothing can be played any more this turn.') : !p.guru || no('Ready: play a run of numbers.');
       case 'phantom': return !!p.phantom || h > 0 || no('You hold no cards.');
       case 'safe': return !p.safe || no('You are already safe.');
     }
@@ -772,7 +773,7 @@ class Mayhem extends Game {
     if (!SUITS.includes(color)) return false;
     await spend();
     this.pile().color = color;
-    this.lock = { by: p.i, color };
+    this.lock = { by: p.i, color, aug: true };
     await this.emit('color', { p: p.i, color, locked: true });
   }
   async use_deadman(p, spend) {
@@ -781,7 +782,18 @@ class Mayhem extends Game {
     await this.toDiscard(p, [...p.hand], 'nine');
     await this.drawCards(p, n, 'nine');
   }
-  async use_emp(p, spend) { await spend(); this.emp = { by: p.i }; await this.emit('emp', { p: p.i }); }
+  async use_emp(p, spend) { await spend(); this.emp = { by: p.i }; await this.emit('emp', { p: p.i }); await this.quench(); }
+  /* What other augments have set going ends for good, whoever used them: it does not come back when the augments work again. Cards that
+     were laid aside go back to the hand they belong to. Conqueror has already won, and an All Random game by Tour Guide has already dealt. */
+  async quench() {
+    for (const x of this.players) Object.assign(x, { wheel: 0, safe: false, clone: false, guru: false, extra: false });
+    this.bombs = [];
+    if (this.nofx) { this.nofx = null; await this.emit('powerOver', {}); }
+    if (this.lock?.aug) { this.lock = null; await this.emit('unlock', {}); }
+    for (const m of [...this.modes]) if (!this.over && this.modes.includes(m) && (m.id !== 'random' || m.undo)) await this.endMode(m);
+    for (const l of [...this.loans]) if (!this.over && this.loans.includes(l)) await this.repay(l);
+    for (const x of this.alive()) if (!this.over && x.phantom && x.status === 'active') { x.hand.push(x.phantom); x.phantom = null; await this.emit('aside', { what: 'phantomBack', p: x.i }); await this.checkLimit(x); }
+  }
   async use_mulligan(p, spend) {
     const cards = await this.pickCards(p, { why: 'mulligan', min: 0, max: p.hand.length, cancel: true });
     if (!cards?.length) return false;
@@ -869,9 +881,10 @@ class Mayhem extends Game {
   async use_roulette(p, spend) {
     await spend();
     const cards = [];
-    do { const [c] = this.take(1); if (!c) break; cards.push(c); this.discard.push(c); } while (!cards[cards.length - 1].n && cards.length < 9);
+    do { const [c] = this.take(1); if (!c) break; cards.push(c); } while (!cards[cards.length - 1].n && cards.length < 9);
+    this.discard.push(...cards);
     const left = cards.length ? cards[cards.length - 1].n : 0;
-    if (this.reshuffled) { this.reshuffled = false; await this.emit('reshuffle', { empty: true }); }
+    await this.tellShuffled();
     const id = this.shots = (this.shots || 0) + 1;
     await this.emit('roulette', { p: p.i, left, cards, id });
     if (left) this.bombs.push({ id, left, by: p.i });
@@ -890,6 +903,23 @@ class Mayhem extends Game {
     this.loans.push({ by: p.i, at: p.i, cards });
     this.turnEnded = true;
     await this.emit('aside', { what: 'loan', p: p.i, n: cards.length });
+    await this.linger(p);
+  }
+  /* The hand is laid aside and nothing can be played any more. While the card of the round, or an augment with uses left, is
+     still there, a person ends the turn themselves, whatever their setting says. Computer players have done all that before. */
+  async linger(p) {
+    const more = () => p.status === 'active' && !this.over && this.loans.some(l => l.by === p.i) && (this.mayDraw() && p.hand.length < this.limitOf(p) || p.augs.some(a => a.max && this.canUse(p, a.id)));
+    if (!p.agent.rest) return;
+    const was = this.resting; this.resting = true;
+    while (more()) {
+      const move = await p.agent.rest(this, p);
+      await this.pulse();
+      if (move.type === 'aug') { await this.useAug(p, move.id); continue; }
+      if (move.type !== 'draw' || !this.mayDraw()) { await this.emit('endTurn', { p: p.i }); break; }
+      this.drewThisTurn = ++this.drawn >= this.drawLimit(p);
+      await this.drawCards(p, 1, 'choice', move.from);
+    }
+    this.resting = was;
   }
   async use_exit(p, spend) { await spend(); this.encore++; this.active = 1 - this.active; await this.emit('swapPiles', { times: 1 }); }
   async use_guru(p, spend) { await spend(); p.guru = true; }

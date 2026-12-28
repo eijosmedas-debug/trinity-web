@@ -7,7 +7,7 @@
 
 const SUITS = ['prism', 'lightning', 'luck', 'smoke'];
 const SUIT_NAME = { prism: 'Prism', lightning: 'Lightning', luck: 'Luck', smoke: 'Smoke' };
-const HAND = 8;
+const HAND = 8, LOW = 8;      // cards dealt to each player; so few left to draw bring the discard pile back
 
 /* Interpretations of rules that can be read two ways. Change them here. */
 const DEFAULT_RULES = {
@@ -167,38 +167,41 @@ class Game {
     return this.duel.final ? this.duel.rounds : Math.ceil((this.duel.turnsLeft - (this.turnEnded ? 1 : 0)) / 2);   // the turn that starts it is not a duel turn
   }
 
-  /* Take cards from the draw pile. When it runs dry, the discard pile and every play-pile
-     card below the top ones are shuffled into a new draw pile. */
+  /* Take cards from the draw pile. As soon as only LOW are left the discard pile is shuffled into it. If it still runs dry,
+     every play-pile card below the top ones makes a new one. */
   take(count) {
     const got = [];
     while (got.length < count) {
+      if (this.low()) { this.draw.push(...this.discard.splice(0)); this.shuffle(this.draw); this.reshuffled ||= 'low'; }
       if (!this.draw.length) {
         for (const p of this.piles) if (p.cards.length > 1) this.draw.push(...p.cards.splice(0, p.cards.length - 1));
         this.draw.push(...this.discard.splice(0));
         if (!this.draw.length) break;
         this.shuffle(this.draw);
-        this.reshuffled = true;
+        this.reshuffled = 'empty';
       }
       got.push(this.draw.pop());
     }
     return got;
   }
-  /* Between plays. An empty draw pile takes in every play-pile card below the top ones, and the
-     discard pile goes back once it holds more cards than the draw pile. */
+  low() { return this.draw.length <= LOW && this.discard.length > 0 && !this.strike && !this.held?.strike; }      // in Airstrike the discard pile can be in the air
+  /* Between plays. The discard pile goes back once only LOW cards are left to draw, or when it holds more than the draw pile.
+     An empty draw pile also takes in every play-pile card below the top ones. */
   async recycle() {
     if (this.strike || this.held?.strike) return;             // the discard pile is in the air
     const empty = !this.draw.length, cards = [];
     if (empty) for (const p of this.piles) if (p.cards.length > 1) cards.push(...p.cards.splice(0, p.cards.length - 1));
-    if (this.discard.length > this.draw.length) cards.push(...this.discard.splice(0));
+    if (this.low() || this.discard.length > this.draw.length) cards.push(...this.discard.splice(0));
     if (!cards.length) return;
     this.draw.push(...cards);
     this.shuffle(this.draw);
     await this.emit('reshuffle', { empty });
   }
+  async tellShuffled() { const how = this.reshuffled; if (!how) return; this.reshuffled = false; await this.emit('reshuffle', { empty: how === 'empty' }); }
   async drawCards(p, count, why) {
     const cards = this.take(count);
     p.hand.push(...cards);
-    if (this.reshuffled) { this.reshuffled = false; await this.emit('reshuffle', { empty: true }); }
+    await this.tellShuffled();
     await this.emit('draw', { p: p.i, cards, why });
     await this.checkLimit(p);
     return cards;
