@@ -52,13 +52,29 @@ function buildPick(title, text, items, below = '') {
 }
 function turnUp(card, name) { card.classList.add('up'); card.setAttribute('aria-label', name); sfx('cards', { n: 1 }); }
 /* Resolves with the place in the list of the card they click. On a phone its text beside it works as well. */
-function awaitPick(items) {
+function awaitPick(items, timed) {
   const cards = [...$('draft').querySelectorAll('.mx-row .flip')];
   let over = false;
-  return new Promise(done => cards.forEach((c, i) => {
+  return new Promise(done => { const takes = []; cards.forEach((c, i) => {
     const take = () => { if (over || !c.classList.contains('up')) return; over = true; c.classList.add('on'); sfx('reveal'); setTimeout(() => done(i), calm.matches ? 0 : 280); };
-    c.addEventListener('click', take); c.nextElementSibling.addEventListener('click', take);
-  }));
+    c.addEventListener('click', take); c.nextElementSibling.addEventListener('click', take); takes[i] = take;
+  }); if (timed) countDown(cards, () => over, () => takes[Math.floor(Math.random() * takes.length)]()); });
+}
+/* 10 seconds, from the moment that all cards lie open. Then one of them is taken at random. */
+const PICK_MS = 10000;
+function countDown(cards, over, end) {
+  const bar = el('div', 'mx-clock', `<span><i></i></span><b>${PICK_MS / 1000}</b>`), fill = bar.querySelector('i'), num = bar.lastChild;
+  $('draft').querySelector('header').append(bar);
+  let left = PICK_MS, was = performance.now(), last = 0;
+  const beat = setInterval(() => {
+    const n = performance.now(), d = Math.min(250, n - was); was = n;
+    if (over() || !bar.isConnected || $('draft').hidden) { clearInterval(beat); bar.classList.add('done'); return; }
+    if (!T.paused() && cards.every(c => c.classList.contains('up'))) left -= d;
+    const s = Math.max(0, Math.ceil(left / 1000));
+    fill.style.transform = `scaleX(${Math.max(0, left / PICK_MS)})`; num.textContent = s; bar.classList.toggle('low', s <= 5);
+    if (s !== last && s && s <= 5 && !T.paused()) sfx('tick', { last: s === 1 }); last = s;
+    if (left <= 0) { clearInterval(beat); bar.classList.add('done'); document.querySelector('.mx-zoom')?.remove(); end(); }
+  }, 100);
 }
 async function pickOne(title, text, items) {
   const cards = buildPick(title, text, items);
@@ -66,7 +82,7 @@ async function pickOne(title, text, items) {
     if (!calm.matches) c.animate({ transform: ['translateY(40vh) rotate(8deg)', 'none'], opacity: [0, 1] }, { duration: 480, delay: i * 110, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
     setTimeout(() => turnUp(c, items[i].name), calm.matches ? 0 : 560 + i * 170);
   });
-  return items[await awaitPick(items)].id;
+  return items[await awaitPick(items, true)].id;
 }
 
 /* The augments of this game on the table: three are dealt to everyone from a pile of their own. The chosen one
@@ -668,7 +684,7 @@ addEventListener('pointerup', e => { if (held && e.pointerId === held.pointer) {
 addEventListener('pointercancel', e => { if (held && e.pointerId === held.pointer) release(false); }, true);
 const agent = {
   async choose(g, p, offer) {
-    const k = match.drawn ? 0 : await awaitPick(offer.map(o => ({ src: pic(o.id), name: BY[o.id].name })));
+    const k = match.drawn ? 0 : await awaitPick(offer.map(o => ({ src: pic(o.id), name: BY[o.id].name })), true);
     await settle(k);
     return offer[k].id;
   },

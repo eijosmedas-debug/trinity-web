@@ -110,7 +110,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let boxesNow = [];
 const MX = TrinityMayhemUI({ safeText: s => safeText(s),
   $, wait, calm, sfx: (...a) => sfx(...a), M: window.TrinityMagic || new Proxy({}, { get: () => () => {}, set: () => true }), say: (...a) => say(...a), big: (...a) => big(...a), animate: (...a) => animate(...a), move: (...a) => move(...a),
-  planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
+  paused: () => paused(), planExit: () => planExit(), layout: () => layout(), metrics: () => metrics(), skips, get handTop() { return fan.top; }, offered: () => !$('pass-up').hidden, blur: () => eye(null), landed() { if (dropped?.spot === 'aside') dropped = null; }, courting: () => !!drag?.on && !refusal('aside', heldCards()), handSpot: i => handSpot(i), need: (...a) => need(...a), choices: (...a) => choices(...a), answer: v => answer(v), effect: (...a) => effect(...a), tip: t => tip(t), takeBack: () => takeBack(),
   nameOf, verb, plural: (...a) => plural(...a), ordinal: n => ordinal(n), cardName: c => cardName(c), canHover: matchMedia('(hover: hover)'),
   get game() { return game; }, get speed() { return speed; }, get large() { return large; }, get waiting() { return waiting; }, get sel() { return sel; }, set sel(v) { sel = v; }, set zeroing(v) { zeroing = v; }, set newest(v) { newest = v; }, get boxes() { return boxesNow; }, get aloft() { return aloft; }, get heroes() { return heroes; }, el: id => els.get(id), caption: n => caption(n),
   lift() { shown = starters = true; layout(); }, mend: () => mendIsle(), wreck: d => wreck(d), raise: (...a) => raise(...a), aimAt: (...a) => aimAt(...a), revived(i) { if (i === 0) shown = true; if (game.champion === i) game.champion = null; if (isle) { isle.pads = game.alive().map(p => p.i); isle.dirty = true; } },
@@ -1538,6 +1538,7 @@ function canCounter() {
 }
 const human = {
   race(g, p, claim) {
+    clock.fresh();
     waiting = { kind: 'race', claim }; waiting.hint = starts();
     const mine = waiting;
     setTimeout(() => { if (waiting === mine) { mine.hint = true; layout(); } }, 5000);
@@ -1629,6 +1630,61 @@ const human = {
 };
 
 Object.assign(human, MX.agent);
+
+/* ---------- the clock ----------
+   20 seconds for your turn, which also covers what the turn asks of you. It stands still while cards move, while a window is
+   open and while the page is out of sight. A question late in the turn always gets SPARE. When time is up you draw a card and
+   the turn ends; a question is answered for you. Questions during somebody else's turn have ASK_MS each. */
+const TURN_MS = 20000, ASK_MS = 10000, SPARE = 6000;
+const paused = () => document.hidden || !!document.querySelector('dialog[open]') || !!openedBox();
+const clock = (() => {
+  const box = $('clock'), stand = new Bot('medium'), any = l => l[Math.floor(Math.random() * l.length)], jobs = [];
+  let left = TURN_MS, full = TURN_MS, late = false, was = 0, last = 0;
+  const fill = box.querySelector('i'), num = box.querySelector('b');
+  /* What the stand-in answers. */
+  const reply = async (name, [g, p, q, r]) => {
+    if (name === 'pick') return any(q.options.flatMap(o => o.hand));
+    if (name === 'handOut') return { card: any(q.cards), to: any(q.options) };
+    return stand[name](g, p, q, r);
+  };
+  async function over(job) {
+    const w = waiting, g = game; job.over = true; late = job.own; sel = [];
+    if (w.kind === 'race') {                            // nobody else could begin: your first card that fits does
+      const pile = [0, 1].find(i => me().hand.some(c => g.canOpen(me(), [c], i)));
+      return w.claim({ cards: [me().hand.find(c => g.canOpen(me(), [c], pile))], pile });
+    }
+    say('Time is up.', false);
+    if (holding) {                                      // the card lies there already: only its question is answered
+      const o = w.options;
+      return answer(w.kind === 'color' ? await stand.color(g, me(), {}) : w.kind === 'zero' ? any(o.flatMap(x => x.hand)) : any(o.filter(x => x.i).length ? o.filter(x => x.i) : o));
+    }
+    if (job.name === 'rest' || job.name === 'turn' && !g.due && (g.drewThisTurn || fatal())) return answer({ type: 'pass' });
+    if (job.name === 'turn') return answer({ type: 'draw' });
+    const v = await reply(job.name, job.args);
+    if (g === game && waiting === w) { answer(v); layout(); }
+  }
+  setInterval(() => {
+    const n = performance.now(), d = Math.min(250, n - was), race = waiting?.kind === 'race' && game && me().hand.some(c => [0, 1].some(i => game.canOpen(me(), [c], i))) && waiting; was = n;
+    const job = race ? race.job ||= { g: game, own: true } : jobs.at(-1);
+    const on = !!job && job.g === game && !job.over && !!waiting && waiting.kind !== 'more';
+    box.classList.toggle('on', on && (!race || !!race.hint)); if (!on) return;
+    if (!paused()) left -= d;
+    const s = Math.max(0, Math.ceil(left / 1000));
+    fill.style.transform = `scaleX(${Math.max(0, left / full)})`; num.textContent = s; box.classList.toggle('low', s <= 5);
+    if (s !== last && s && s <= 5 && !paused()) sfx('tick', { last: s === 1 }); last = s;
+    if (left <= 0 && !(drag?.on && left > -1500)) over(job);
+  }, 100);
+  for (const name of ['turn', 'rest', 'discard', 'pick', 'target', 'color', 'cards', 'ask', 'react', 'order', 'handOut']) {
+    const f = human[name];
+    human[name] = async (...args) => {
+      const g = args[0], own = g.turn === 0, job = { name, args, g, own };
+      if (own) { full = TURN_MS; left = late ? 500 : Math.max(left, SPARE); } else { full = left = ASK_MS; late = false; }
+      jobs.push(job);
+      try { return await f.apply(human, args); } finally { jobs.splice(jobs.indexOf(job), 1); }
+    };
+  }
+  return { fresh() { left = full = TURN_MS; late = false; }, clear() { jobs.length = 0; this.fresh(); } };
+})();
 
 /* ---------- card effects ---------- */
 /* The middle of a player's cards on screen. */
@@ -3653,6 +3709,7 @@ function newGame() {
       if (!g.dead && type !== 'turn') clearView();
       if (!g.dead) await MX.before(type);
       if (!g.dead) nowOn = { type, data };
+      if (!g.dead && (type === 'turn' || type === 'again')) clock.fresh();
       if (!g.dead) chat(type, data, g);
       if (!g.dead) await on[type](data);
       if (!g.dead && type === 'mode' && data.by == null) { entitle(); if (!calm.matches) $('mode-name').animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
@@ -3662,7 +3719,7 @@ function newGame() {
     },
     sleep: async (n, kind) => { await wait(kind === 'race' ? n : n * 750 * speed); if (g.dead) await new Promise(() => {}); },
   });
-  game = g; g.mode = mode;
+  game = g; g.mode = mode; clock.clear();
   entitle(); $('mode-name').hidden = false; $('mode-name').classList.toggle('stacked', lineup().length > 3);
   paintPace();
   document.body.classList.add('playing');

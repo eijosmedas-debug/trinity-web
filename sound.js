@@ -245,6 +245,8 @@ const SOUNDS = {
   pick(S, t, { pan = 0, off }) { slide(S, t, { d: .07, g: .16, f: off ? .8 : 1.15, pan }); strike(S, t, 'wood', { f: off ? 150 : 190, d: .05, g: .09, pan, echo: .05 }); },
   lift(S, t, { pan = 0 }) { slide(S, t, { d: .13, g: .2, pan }); },
   back(S, t, { pan = 0 }) { slide(S, t, { d: .2, g: .18, f: .85, pan }); lay(S, t + .18, { g: .16, pan }); },
+  /* The last seconds of your turn. */
+  tick(S, t, { last }) { strike(S, t, 'wood', { f: last ? 880 : 620, d: .07, g: .26, echo: .05 }); },
   no(S, t) { for (const k of [0, .115]) { strike(S, t + k, 'wood', { f: k ? 92 : 104, d: .11, g: .3, echo: .1 }); air(S, t + k, { type: 'lowpass', f: [700, 180], a: .002, d: .06, g: .24 }); } },
   shuffle(S, t) { for (const k of [0, .34]) grit(S, t + k, { n: 60, d: .3, g: .4, f: 1900, q: .6, len: 1.6, pan: k ? .25 : -.25, to: 0 }); slide(S, t + .66, { d: .2, g: .3, f: .8 }); lay(S, t + .84, { g: .45, f: .8 }); },
 

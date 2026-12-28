@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trinity card game</title>
-<meta name="trinity-web" content="my7t703w">
+<meta name="trinity-web" content="my7utusv">
 <meta name="description" content="Play Trinity, the card game, in your browser: against one to five computer players, with duels, augments and tournaments.">
 <link rel="icon" href="art/token-origin.webp"><meta property="og:title" content="Trinity card game"><meta property="og:type" content="website"><meta property="og:url" content="https://trinitycardgame.no/">
 <link rel="preload" as="image" href="cards/back.jpg">
 <link rel="preload" as="image" href="art/home.webp">
-<link rel="stylesheet" href="style.css?v=my7t703w">
-<link rel="stylesheet" href="home.css?v=my7t703w">
-<link rel="stylesheet" href="pages.css?v=my7t703w">
-<link rel="stylesheet" href="pass.css?v=my7t703w">
-<link rel="stylesheet" href="board.css?v=my7t703w">
-<link rel="stylesheet" href="mayhem.css?v=my7t703w">
-<link rel="stylesheet" href="scoreboard.css?v=my7t703w">
-<link rel="stylesheet" href="titles.css?v=my7t703w">
+<link rel="stylesheet" href="style.css?v=my7utusv">
+<link rel="stylesheet" href="home.css?v=my7utusv">
+<link rel="stylesheet" href="pages.css?v=my7utusv">
+<link rel="stylesheet" href="pass.css?v=my7utusv">
+<link rel="stylesheet" href="board.css?v=my7utusv">
+<link rel="stylesheet" href="mayhem.css?v=my7utusv">
+<link rel="stylesheet" href="scoreboard.css?v=my7utusv">
+<link rel="stylesheet" href="titles.css?v=my7utusv">
 </head>
 <body class="at-home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b4"/><stop offset=".55" stop-color="#e2a84e"/><stop offset="1" stop-color="#a9702c"/></linearGradient></svg>
@@ -70,6 +70,7 @@
 <section id="ask" hidden aria-live="polite"><p id="ask-text"></p><div id="ask-options"></div></section>
 
 <section id="bar">
+  <div id="clock" role="timer" aria-label="Seconds left for your turn"><span><i></i></span><b>20</b></div>
   <p id="tip"></p>
   <div id="actions">
     <button id="b-sort" class="quiet">Sort by suit</button>
@@ -141,6 +142,7 @@
 </dialog>
 
 <dialog id="help"><form method="dialog"><h2>Guide</h2><p id="help-mode" hidden></p><div id="help-list"></div>
+  <p>You have 20 seconds for your turn, shown by the bar above the buttons. When time is up you draw a card and your turn ends, and a question that is still open is answered for you. In Mayhem you have 10 seconds to choose an augment, and after that one of the three is taken at random. It also runs in the opening race when nobody else begins. The clock stands still while a window such as this one is open.</p>
   <p>The first card played on a fresh pile counts the starter card too, if the numbers match. Each 8 skips one player, round the table, but never yourself: when everyone else is skipped, it is your turn again, and any 8 beyond that goes on with the player after you. In a duel between two, an 8 skips nobody: each one refreshes your own turn, so you can draw the card of the round again and play again. Play your 8s one at a time to get one refresh from each. In the final duel this goes for the last two only: with more players left an 8 skips the next one, and the skipped turn counts as that player’s turn of the round. Also in a duel, a second pair of 11s adds three rounds, and a 2 can swap hands with any player who still holds cards, also those who are not in the duel. Two 9s can give any of them a new hand as well. The four 0s can eliminate any of them too: if you pick somebody outside the duel, your duel goes on, and the final duel starts when it is over. If your last cards are two 2s, you can swap with a player and straight back again, and win. The four colours of 6s count together for as long as it stays your turn, also when 8s keep it going.</p>
   <p>When the draw pile is empty, the cards under the top of both play piles are shuffled into a new one. The discard pile goes back into the draw pile when it holds more cards than the draw pile.</p>
   <p>Forgot one? If you hold another card with the number you just played, you get a few seconds to add it, as if you had played them together: 4 seconds after the opening card, 3 later. After a 7 it lasts until the next player answers. It does not count for 5 and 6 later in the game, nor for 3 in the base game.</p>
@@ -150,34 +152,34 @@
 <dialog id="end"><form method="dialog"><h2 id="end-title"></h2><ol id="end-list"></ol><div id="end-gain"></div>
   <div class="end-next"><p id="end-cup" hidden></p><div class="row"><button class="gold" id="end-go" value="again">New game</button><button class="quiet" id="end-home" value="home">Dashboard</button></div></div></form><aside aria-labelledby="end-log-title" tabindex="0"><h2 id="end-log-title">Play log</h2><ol id="end-log" class="lines"></ol></aside></dialog>
 
-<script src="engine.js?v=my7t703w"></script>
-<script src="roster.js?v=my7t703w"></script>
-<script src="bots.js?v=my7t703w"></script>
-<script src="mayhem.js?v=my7t703w"></script>
-<script src="stones.js?v=my7t703w"></script>
-<script src="sound.js?v=my7t703w"></script>
-<script src="wares.js?v=my7t703w"></script>
-<script src="mark.js?v=my7t703w"></script>
-<script src="titles.js?v=my7t703w"></script>
-<script src="home.js?v=my7t703w"></script>
-<script src="veil.js?v=my7t703w"></script>
-<script src="magic.js?v=my7t703w"></script>
-<script src="travel.js?v=my7t703w"></script>
-<script src="colour.js?v=my7t703w"></script>
-<script src="vanish.js?v=my7t703w"></script>
-<script src="zero.js?v=my7t703w"></script>
-<script src="gale.js?v=my7t703w"></script>
-<script src="ruin.js?v=my7t703w"></script>
-<script src="blows.js?v=my7t703w"></script>
-<script src="glory.js?v=my7t703w"></script>
-<script src="starts.js?v=my7t703w"></script>
-<script src="tricks.js?v=my7t703w"></script>
-<script src="waste.js?v=my7t703w"></script>
-<script src="aim.js?v=my7t703w"></script>
-<script src="rise.js?v=my7t703w"></script>
-<script src="effects.js?v=my7t703w"></script>
-<script src="mayhem-ui.js?v=my7t703w"></script>
-<script src="scoreboard.js?v=my7t703w"></script>
-<script src="ui.js?v=my7t703w"></script>
+<script src="engine.js?v=my7utusv"></script>
+<script src="roster.js?v=my7utusv"></script>
+<script src="bots.js?v=my7utusv"></script>
+<script src="mayhem.js?v=my7utusv"></script>
+<script src="stones.js?v=my7utusv"></script>
+<script src="sound.js?v=my7utusv"></script>
+<script src="wares.js?v=my7utusv"></script>
+<script src="mark.js?v=my7utusv"></script>
+<script src="titles.js?v=my7utusv"></script>
+<script src="home.js?v=my7utusv"></script>
+<script src="veil.js?v=my7utusv"></script>
+<script src="magic.js?v=my7utusv"></script>
+<script src="travel.js?v=my7utusv"></script>
+<script src="colour.js?v=my7utusv"></script>
+<script src="vanish.js?v=my7utusv"></script>
+<script src="zero.js?v=my7utusv"></script>
+<script src="gale.js?v=my7utusv"></script>
+<script src="ruin.js?v=my7utusv"></script>
+<script src="blows.js?v=my7utusv"></script>
+<script src="glory.js?v=my7utusv"></script>
+<script src="starts.js?v=my7utusv"></script>
+<script src="tricks.js?v=my7utusv"></script>
+<script src="waste.js?v=my7utusv"></script>
+<script src="aim.js?v=my7utusv"></script>
+<script src="rise.js?v=my7utusv"></script>
+<script src="effects.js?v=my7utusv"></script>
+<script src="mayhem-ui.js?v=my7utusv"></script>
+<script src="scoreboard.js?v=my7utusv"></script>
+<script src="ui.js?v=my7utusv"></script>
 </body>
 </html>
