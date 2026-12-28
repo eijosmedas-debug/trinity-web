@@ -1,0 +1,53 @@
+/* The table: the playboard under the cards, and where the words round the piles stand. */
+#board { position: absolute; inset: 0; --line: #d9a954; --glow: #ffb54a; background: var(--felt-deep) var(--pic) 50% 40% / cover; }
+:root { --pic: url(art/board-obsidian.webp); }
+:root[data-board=grove] { --felt: #1d3a26; --felt-deep: #08150e; --pic: url(art/board-grove.webp); } [data-board=grove] #board { --line: #cdbb6a; --glow: #9fe07a; }
+:root[data-board=amethyst] { --felt: #37255c; --felt-deep: #100922; --pic: url(art/board-amethyst.webp); } [data-board=amethyst] #board { --line: #cfa8f2; --glow: #b070ff; }
+:root[data-board=ember] { --felt: #362a2c; --felt-deep: #100b0c; --pic: url(art/board-ember.webp); } [data-board=ember] #board { --line: #e39a5c; --glow: #ff7a2a; }
+:root[data-board=autumn] { --felt: #474c57; --felt-deep: #14171e; --pic: url(art/board-autumn.webp); } [data-board=autumn] #board { --line: #dcbf8a; --glow: #ff8a5a; }
+:root[data-board=gilded] { --felt: #2a2213; --felt-deep: #0b0906; --pic: url(art/board-gilded.webp); } [data-board=gilded] #board { --line: #e9c06a; --glow: #ffcf6b; }
+:root[data-board=realm] { --felt: #26331f; --felt-deep: #0b1009; --pic: url(art/board-realm.webp); } [data-board=realm] #board { --line: #f0cf86; --glow: #ffcf6b; } [data-board=realm] #board .edge { opacity: .5; } [data-board=realm] #board .bold { opacity: .95; } [data-board=realm] #board text { opacity: .8; }
+[data-board=realm] #board .bold { fill: #0d0b0799; } #board canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #board.burnt { background-image: url(art/board-realm-burnt.webp); }
+/* a conquered portrait: the wall in two halves, one behind it and one in front */
+.rampart { position: absolute; z-index: 1; width: calc(var(--f) * 1.86); aspect-ratio: 1; left: 50%; top: 50%; translate: -50% -52%; pointer-events: none; --q: 1; background: 50%/100% 100% no-repeat; mask-image: conic-gradient(from 180deg at 50% 57%, #000 calc(var(--q) * 180deg), #0000 calc(var(--q) * 180deg + 1deg) calc(360deg - var(--q) * 180deg - 1deg), #000 calc(360deg - var(--q) * 180deg)); -webkit-mask-image: conic-gradient(from 180deg at 50% 57%, #000 calc(var(--q) * 180deg), #0000 calc(var(--q) * 180deg + 1deg) calc(360deg - var(--q) * 180deg - 1deg), #000 calc(360deg - var(--q) * 180deg)); }
+.rampart.back { background-image: url(art/rampart-back.webp); } .rampart.front { background-image: url(art/rampart-front.webp); filter: drop-shadow(0 2px 3px #000a); } .hero > .face { position: relative; } .rampart.back { z-index: -1; } .seat .hero:has(.rampart) { isolation: isolate; z-index: 1; } .seat.conquered.gone:disabled { opacity: 1; } .seat.conquered.gone > :not(.hero) { opacity: .6; } .seat.conquered.gone .hero > .face { filter: grayscale(.7) brightness(.7); }
+:root[data-board=citadel] { --felt: #28221b; --felt-deep: #0b0907; --pic: url(art/board-citadel.webp); }
+#board svg { position: absolute; inset: 0; } #board :is(path, circle) { fill: none; stroke: var(--line); }
+#board .fine { opacity: .2; } #board .edge { opacity: .34; } #board .bold { stroke-width: 1.4; opacity: .7; } #board .gems { fill: var(--line); stroke: none; opacity: .85; filter: drop-shadow(0 0 5px var(--glow)); }
+#board text { fill: var(--line); opacity: .4; text-anchor: middle; font-family: "Trajan Pro 3", "Trajan Pro", Cinzel, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; letter-spacing: .06em; }
+#table { background: var(--felt-deep); }
+#tint { background: radial-gradient(ellipse 80% 70% at 50% 42%, color-mix(in srgb, var(--c, var(--felt)) 46%, transparent), color-mix(in srgb, var(--c, var(--felt)) 26%, transparent)); }
+
+/* a chosen turn token */
+#token .pic { display: none; background-size: 200% 100%; border-radius: 50%; } #token.worn .pic { display: block; inset: -5%; width: 110%; height: 110%; } #token.worn svg { visibility: hidden; }
+
+/* words: beside the discard and draw piles, and the number of cards above each pile in play */
+.count, .turned .count { top: auto; bottom: calc(100% + 11px); left: 50%; right: auto; translate: -50% 0; }
+.turned .count { opacity: .8; }
+#spot-discard .spot-label { left: auto; right: calc(100% + 18px); text-align: right; } #spot-draw .spot-label { left: calc(100% + 20px); right: auto; }
+@media (min-width: 760px) {
+  .spot-label { transform: none; font-size: 15px; } .spot-label b { display: block; font: 400 26px/1 var(--display); color: var(--tan); } #drew { text-align: inherit; display: block; min-height: 18px; }
+  #spot-draw .spot-label { top: calc(50% + 14px); translate: 0 -50%; } #spot-discard .spot-label { top: 0; }
+  .tight #spot-discard .spot-label { top: 1px; font-size: 14px; line-height: 18px; } .tight #spot-discard .spot-label b { display: inline; font-size: 19px; line-height: 1; } .tight .count { font-size: 13px; }
+  #color.c-left { transform: translate(-100%, -50%); } #color.c-right { transform: translate(0, -50%); } #color.quad { flex-direction: column; align-items: inherit; gap: 6px; } #color.c-left.quad { align-items: flex-end; } #color.c-right.quad { align-items: flex-start; } .tinted #color { margin-top: 0; }
+}
+@media (max-width: 759px) {
+  .spot-label { transform: none; font-size: 13px; } #spot-discard .spot-label { right: calc(100% + 10px); top: -6px; } #spot-draw .spot-label { left: calc(100% + 12px); top: auto; bottom: -4px; } .hush .spot-label { visibility: hidden; } #drew { display: none; }
+  .count i { display: none; } .count, .turned .count { bottom: calc(100% + 9px); padding: 1px 7px; font-size: 13px; }
+  #color { font-size: 17px; } .bound #color { font-size: 15px; padding: 4px 7px; gap: 4px; letter-spacing: 0; }
+}
+
+/* opponents: the hero in its ranked border, the name plate and a large count */
+.seat .hero { position: absolute; width: var(--f); --f: 62px; font-style: normal; transition: left .35s var(--ease); } .seat .hero .face { width: 100%; }
+.seat[type] .n { font-size: 33px; } .seat[type] strong { font-size: 16px; }
+.seat.side { padding: 5px 16px 6px; } .seat.side .hero { --f: 70px; left: 50%; bottom: calc(100% + 17px); translate: -50% 0; }
+.seat.flat { grid-auto-flow: column; align-items: center; gap: 9px; padding: 2px 14px; min-height: 40px; } .seat.flat .hero { left: calc(50% + var(--hx, 0px)); top: 30px; translate: -50% 0; }
+.seat.slim { padding: 2px 10px; } .seat.slim:not(.gone) small { display: none; } .seat.slim .hero { --f: 44px; }
+.seat.turn .hero, .seat.pick .hero { filter: drop-shadow(0 0 9px #ffc45c) brightness(1.08); }
+@media (max-width: 759px) {
+  .seat[type] { grid-template-columns: auto auto; column-gap: 7px; align-items: center; justify-content: center; padding: 3px 5px 2px; min-width: 70px; min-height: 82px; } .seat[type] .hero { --f: 38px; position: relative; grid-area: 1 / 1; margin: 9px 5px 8px; }
+  .seat[type] .n { grid-area: 1 / 2; font-size: 27px; } .seat[type].many { column-gap: 0; padding: 3px 1px 2px; } .seat[type].many .hero { --f: 33px; margin: 12px 5px 10px; } .seat[type].many .n { font-size: 23px; } .seat[type] > div { grid-area: 2 / 1 / 3 / 3; } .seat[type] strong { font-size: 14px; } .seat[type] small { display: none; } .seat[type].gone small { display: block; grid-area: 1 / 1 / 2 / 3; font-size: 12px; background: #14100dcc; z-index: 1; border-radius: 4px; }
+}
+.count i { font-style: normal; }
+#say.close { font-size: 13.5px; line-height: 1.3; padding: 4px 10px; }
+.ashes { position: absolute; inset: 0; background: url(art/board-realm-burnt.webp) 50% 40% / cover; }

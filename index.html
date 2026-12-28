@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trinity card game</title>
+<meta name="trinity-web" content="my7t1ltt">
+<meta name="description" content="Play Trinity, the card game, in your browser: against one to five computer players, with duels, augments and tournaments.">
+<link rel="icon" href="art/token-origin.webp"><meta property="og:title" content="Trinity card game"><meta property="og:type" content="website"><meta property="og:url" content="https://trinitycardgame.no/">
+<link rel="preload" as="image" href="cards/back.jpg">
+<link rel="preload" as="image" href="art/home.webp">
+<link rel="stylesheet" href="style.css?v=my7t1ltt">
+<link rel="stylesheet" href="home.css?v=my7t1ltt">
+<link rel="stylesheet" href="pages.css?v=my7t1ltt">
+<link rel="stylesheet" href="pass.css?v=my7t1ltt">
+<link rel="stylesheet" href="board.css?v=my7t1ltt">
+<link rel="stylesheet" href="mayhem.css?v=my7t1ltt">
+<link rel="stylesheet" href="scoreboard.css?v=my7t1ltt">
+<link rel="stylesheet" href="titles.css?v=my7t1ltt">
+</head>
+<body class="at-home">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b4"/><stop offset=".55" stop-color="#e2a84e"/><stop offset="1" stop-color="#a9702c"/></linearGradient></svg>
+
+<main id="table" aria-label="Trinity table">
+  <div id="board" aria-hidden="true"></div>
+  <div id="tint"></div>
+  <div id="waves"></div>
+  <div id="bind"><i></i><i></i></div>
+  <div id="cards"></div>
+  <div id="seats"></div>
+  <div id="asides" aria-hidden="true"></div>
+  <div id="pick-tags"></div>
+  <div id="fates" role="status"></div>
+  <div id="trays"></div>
+  <div id="center">
+    <div id="spot-draw" class="spot"><span class="spot-label">Draw <b id="n-draw"></b><small id="drew"></small></span></div>
+    <div id="spot-pile0" class="spot"><span class="count"></span></div>
+    <div id="spot-pile1" class="spot"><span class="count"></span></div>
+    <div id="spot-discard" class="spot"><span class="spot-label">Discard <b id="n-discard"></b></span></div>
+    <div id="ammo" role="img" hidden></div>
+    <div id="mags"></div>
+    <div id="token" role="img" aria-label="Play direction: clockwise"><div class="coin"></div></div>
+    <div id="padlock" aria-hidden="true"></div>
+    <div id="color" aria-live="polite"></div>
+  </div>
+</main>
+
+<header>
+  <button id="b-home" type="button" aria-label="Trinity, to the dashboard">Trinity</button>
+  <span id="mode-name" role="img" hidden></span>
+  <span id="rounds"></span>
+  <nav>
+    <button id="b-sound" class="quiet" type="button" aria-label="Sound" aria-expanded="false" aria-controls="sound-box"></button>
+    <button id="b-set" class="quiet" type="button" aria-label="Settings" aria-expanded="false" aria-controls="set-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.200 2h3.600l.5 2.700 1.900.8 2.300-1.600 2.500 2.500-1.600 2.300.8 1.900 2.800.500v3.700l-2.800.500-.8 1.900 1.600 2.300-2.500 2.500-2.300-1.600-1.900.8-.5 2.800h-3.600l-.5-2.800-1.900-.8-2.300 1.600L3 19.500l1.600-2.300-.8-1.900L1 14.800v-3.700l2.800-.500.8-1.900L3 6.400l2.500-2.500 2.300 1.600 1.900-.8ZM12 8.900a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg><span>Settings</span></button>
+  </nav>
+</header>
+
+<div id="frost" aria-hidden="true"></div>
+<div id="penalty" aria-hidden="true"><span></span><b></b></div>
+<button id="pay" class="gold" type="button" hidden></button>
+<button id="pass-up" type="button" hidden><i style="--e:-1"></i><span>Pass</span><i style="--e:1"></i></button>
+<div id="under" aria-hidden="true"></div>
+<canvas id="magic" aria-hidden="true" style="display:none"></canvas>
+<div id="fx" aria-hidden="true"></div>
+<div id="big" aria-hidden="true"></div>
+<div id="laurels" role="status"></div>
+<p id="say" role="status"></p>
+
+<div id="tally" role="status" hidden></div>
+<section id="ask" hidden aria-live="polite"><p id="ask-text"></p><div id="ask-options"></div></section>
+
+<section id="bar">
+  <p id="tip"></p>
+  <div id="actions">
+    <button id="b-sort" class="quiet">Sort by suit</button>
+    <button id="b-draw">Draw 1</button>
+    <button id="b-pass">Pass</button>
+    <button id="b-play" class="gold">Play</button>
+  </div>
+</section>
+
+<section id="sound-box" class="sound" aria-label="Sound" hidden>
+  <label for="p-sound"><span>Effects</span><input type="range" id="p-sound" data-sound="effects" min="0" max="100" step="5"><output for="p-sound"></output></label>
+  <label for="p-music"><span>Music</span><input type="range" id="p-music" data-sound="music" min="0" max="100" step="5"><output for="p-music"></output></label>
+  <p id="no-music" hidden>This copy has no music files.</p>
+  <button id="b-mute" type="button">Mute all</button>
+</section>
+
+<section id="set-box" aria-labelledby="set-title" hidden>
+  <h2 id="set-title">Settings</h2>
+  <div class="set-two">
+    <button id="b-log" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" d="M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6M9 11.500h6M9 15h3.500"/></svg>Play log</button>
+    <button id="b-help" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" d="M12 6.500C10 4.700 7 4.200 3 4.500v14c4-.3 7 .2 9 2 2-1.800 5-2.300 9-2v-14c-4-.3-7 .2-9 2Zm0 0v14"/></svg>Guide</button>
+  </div>
+  <fieldset id="paces"><legend>Animation speed</legend><label><input type="radio" name="pace" value="1.5"><span>Slow</span></label><label><input type="radio" name="pace" value="1"><span>Normal</span></label><label><input type="radio" name="pace" value="0.55"><span>Fast</span></label></fieldset>
+  <label class="switch"><input type="checkbox" role="switch" data-large><span><b>Enlarge in the middle</b><small>The card or augment you point at is shown large in the middle. When off, augments open smaller, right beside where they lie.</small></span></label>
+  <label class="switch"><input type="checkbox" role="switch" data-stay><span><b>End turn button</b><small>After you play, your turn stays open until you end it.</small></span></label>
+  <button id="b-leave" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" d="M13 4H5v16h8M10 12h10M16.500 8.500 20 12l-3.500 3.500"/></svg>Leave game</button>
+</section>
+
+<aside id="log" aria-labelledby="log-title" hidden><div><h2 id="log-title">Play log</h2><button id="log-close" class="quiet" type="button" aria-label="Close">✕</button></div><ol id="log-list" class="lines"></ol></aside>
+
+<section id="draft" role="dialog" aria-label="Augments" hidden></section>
+<aside id="augcard" hidden></aside>
+<div id="closeup" aria-hidden="true" hidden><img alt=""></div>
+
+<div id="home"></div>
+<div id="loading" role="status" aria-label="Loading the table" hidden></div>
+
+<dialog id="opening" aria-label="Opening"><div id="open-box"></div><i id="open-flash"></i></dialog>
+<dialog id="sheet" aria-labelledby="sheet-title"><div><div class="head"><h2 id="sheet-title"></h2><button id="sheet-close" class="quiet" type="button" aria-label="Close">✕</button></div><div id="sheet-body"></div></div></dialog>
+
+<dialog id="leave"><form method="dialog"><h2>Leave this game?</h2><p>It will not count in your profile.</p><div class="row"><button class="gold" value="stay">Keep playing</button><button class="quiet" value="go">Leave</button></div></form></dialog>
+
+<dialog id="setup">
+  <form method="dialog" id="setup-form">
+    <img src="cards/back.jpg" alt="">
+    <div>
+      <h1>Trinity</h1>
+      <p id="setup-aim">Be the first to empty your hand. Match the colour or the number, and stack equal numbers to stack their effect.</p>
+      <fieldset class="pair"><legend>Modifiers</legend><label><input type="radio" name="s-aug" value="classic"><span>Classic</span></label><label><input type="radio" name="s-aug" value="mayhem"><span>Mayhem</span></label><label><input type="radio" name="s-aug" value="aram"><span>ARAM</span></label></fieldset>
+      <p id="aug-text"></p>
+      <label for="s-mode">Game mode
+        <select id="s-mode" aria-describedby="mode-text"></select></label>
+      <p id="mode-text"></p>
+      <fieldset><legend>Opponents</legend>
+        <label class="switch"><input type="checkbox" role="switch" id="s-random"><span><b>Random number of opponents</b><small>1 to 5 players from about your own rank, different ones every game. A Mayhem match is played with the same ones all the way. Against one opponent there is no final duel: the first to win or be eliminated ends the game.</small></span></label>
+        <div id="foes"></div>
+        <button type="button" id="b-add" class="quiet">Add opponent</button></fieldset>
+      <label for="s-speed">Animation speed
+        <select id="s-speed"><option value="1.5">Slow</option><option value="1" selected>Normal</option><option value="0.55">Fast</option></select></label>
+      <label class="switch"><input type="checkbox" role="switch" data-large><span><b>Enlarge in the middle</b><small>The card or augment you point at is shown large in the middle of the table. When off, augments open smaller, right beside where they lie.</small></span></label>
+      <label class="switch"><input type="checkbox" role="switch" data-talk><span><b>Opponents talk</b><small>They say something at the table now and then. Click a portrait to see who they are.</small></span></label>
+      <label class="switch"><input type="checkbox" role="switch" data-stay><span><b>End turn button</b><small>For experienced players. After you play, your turn stays open, so you can still draw or use an augment, until you end it.</small></span></label>
+      <fieldset class="sound"><legend>Sound</legend>
+        <label for="s-sound"><span>Effects</span><input type="range" id="s-sound" data-sound="effects" min="0" max="100" step="5"><output for="s-sound"></output></label>
+        <label for="s-music"><span>Music</span><input type="range" id="s-music" data-sound="music" min="0" max="100" step="5"><output for="s-music"></output></label></fieldset>
+      <button class="gold" id="b-start" value="start">Start game</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help"><form method="dialog"><h2>Guide</h2><p id="help-mode" hidden></p><div id="help-list"></div>
+  <p>The first card played on a fresh pile counts the starter card too, if the numbers match. Each 8 skips one player, round the table, but never yourself: when everyone else is skipped, it is your turn again, and any 8 beyond that goes on with the player after you. In a duel between two, an 8 skips nobody: each one refreshes your own turn, so you can draw the card of the round again and play again. Play your 8s one at a time to get one refresh from each. In the final duel this goes for the last two only: with more players left an 8 skips the next one, and the skipped turn counts as that player’s turn of the round. Also in a duel, a second pair of 11s adds three rounds, and a 2 can swap hands with any player who still holds cards, also those who are not in the duel. Two 9s can give any of them a new hand as well. The four 0s can eliminate any of them too: if you pick somebody outside the duel, your duel goes on, and the final duel starts when it is over. If your last cards are two 2s, you can swap with a player and straight back again, and win. The four colours of 6s count together for as long as it stays your turn, also when 8s keep it going.</p>
+  <p>When the draw pile is empty, the cards under the top of both play piles are shuffled into a new one. The discard pile goes back into the draw pile when it holds more cards than the draw pile.</p>
+  <p>Forgot one? If you hold another card with the number you just played, you get a few seconds to add it, as if you had played them together: 4 seconds after the opening card, 3 later. After a 7 it lasts until the next player answers. It does not count for 5 and 6 later in the game, nor for 3 in the base game.</p>
+  <p>Final duel: when a player wins or is eliminated, everyone else has three turns, with the same rules as a duel. The turns you have left stand at your name, and the others’ at theirs: a turn counts until it is over, and whoever has none left is passed over. If the direction is reversed after more than half of them had their turn, that round is used up: those who were still to come lose that turn. Nothing adds rounds while it runs, also when more players win or are eliminated. Fewest cards at the end places highest. If some hold equally many when the rounds are over, they play three new rounds, and first draw until they hold 3 cards if they have fewer. Anyone with fewer cards than they have places ahead of them, and everyone with more is eliminated. Two 11s of the same suit pause the final duel: you duel one of the others for three rounds, the loser is eliminated, and then the final duel goes on with the rounds it had left.</p>
+  <button class="gold">Close</button></form></dialog>
+
+<dialog id="end"><form method="dialog"><h2 id="end-title"></h2><ol id="end-list"></ol><div id="end-gain"></div>
+  <div class="end-next"><p id="end-cup" hidden></p><div class="row"><button class="gold" id="end-go" value="again">New game</button><button class="quiet" id="end-home" value="home">Dashboard</button></div></div></form><aside aria-labelledby="end-log-title" tabindex="0"><h2 id="end-log-title">Play log</h2><ol id="end-log" class="lines"></ol></aside></dialog>
+
+<script src="engine.js?v=my7t1ltt"></script>
+<script src="roster.js?v=my7t1ltt"></script>
+<script src="bots.js?v=my7t1ltt"></script>
+<script src="mayhem.js?v=my7t1ltt"></script>
+<script src="stones.js?v=my7t1ltt"></script>
+<script src="sound.js?v=my7t1ltt"></script>
+<script src="wares.js?v=my7t1ltt"></script>
+<script src="mark.js?v=my7t1ltt"></script>
+<script src="titles.js?v=my7t1ltt"></script>
+<script src="home.js?v=my7t1ltt"></script>
+<script src="veil.js?v=my7t1ltt"></script>
+<script src="magic.js?v=my7t1ltt"></script>
+<script src="travel.js?v=my7t1ltt"></script>
+<script src="colour.js?v=my7t1ltt"></script>
+<script src="vanish.js?v=my7t1ltt"></script>
+<script src="zero.js?v=my7t1ltt"></script>
+<script src="gale.js?v=my7t1ltt"></script>
+<script src="ruin.js?v=my7t1ltt"></script>
+<script src="blows.js?v=my7t1ltt"></script>
+<script src="glory.js?v=my7t1ltt"></script>
+<script src="starts.js?v=my7t1ltt"></script>
+<script src="tricks.js?v=my7t1ltt"></script>
+<script src="waste.js?v=my7t1ltt"></script>
+<script src="aim.js?v=my7t1ltt"></script>
+<script src="rise.js?v=my7t1ltt"></script>
+<script src="effects.js?v=my7t1ltt"></script>
+<script src="mayhem-ui.js?v=my7t1ltt"></script>
+<script src="scoreboard.js?v=my7t1ltt"></script>
+<script src="ui.js?v=my7t1ltt"></script>
+</body>
+</html>
