@@ -642,7 +642,7 @@ class Game {
     // count at once, and the moment ends when the next player answers.
     if (n === 7 && !quiet) await this.card7(p, count);
     if (quiet === 'run') settled = true;
-    for (let extra; (extra = !settled && await this.more(p, n, opening));) {
+    for (let extra; (extra = !settled && await this.more(p, n, opening, cards.length + plus, quiet));) {
       cards = [...cards, ...extra];
       this.lay(p, extra);
       await this.emit('play', { p: p.i, cards: extra, count: cards.length + plus, chained: false, opening, extra: true, quiet });
@@ -661,16 +661,16 @@ class Game {
     if (last.n === 9) pile.color = null;                // a 9 is every colour: anything can be played on it
     else if (!isWild(last)) pile.color = last.s;
   }
-  /* Ask whether they add cards of the same number. Not for 3, 5 and 6, which work on the player
-     themselves, except as the opening card. Nor for an 8 in a duel: each one is a new turn of its own. */
-  async more(p, n, opening) {
+  /* Ask whether they add cards of the same number. Not for 3 and 6, which work on the player
+     themselves, except as the opening card. All 5s come before the first discard, and nobody is hurried: ms is 0. Nor for an 8 in a duel: each one is a new turn of its own. */
+  async more(p, n, opening, count = 1, quiet = false) {
     if (n === 8 && this.duel) return null;
-    if (!p.agent.more || (!opening && ((n === 3 && !this.rules.strike) || n === 5 || n === 6))) return null;
+    if (!p.agent.more || (!opening && ((n === 3 && !this.rules.strike) || n === 6))) return null;
     const options = p.hand.filter(c => c.n === n && (!this.lock || isWild(c) || c.s === this.lock.color));
     const room = n === 4 && this.lastPlay(p) ? p.hand.length - 1 : p.hand.length;      // a 4 can not be the final card
     if (!options.length || !room) return null;
-    const ms = opening ? 4000 : n === 7 ? 2400 + this.random() * 1200 : 3000;
-    const extra = [...new Set(await p.agent.more(this, p, { n, options, ms }) || [])].filter(c => options.includes(c)).slice(0, room);
+    const ms = n === 5 ? 0 : opening ? 4000 : n === 7 ? 2400 + this.random() * 1200 : 3000;
+    const extra = [...new Set(await p.agent.more(this, p, { n, options, ms, count, quiet }) || [])].filter(c => options.includes(c)).slice(0, room);
     return extra.length ? extra : null;
   }
   async pickTarget(p, reason, left, total, list = this.targets(p.i)) {

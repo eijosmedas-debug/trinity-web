@@ -682,7 +682,7 @@ function layout() {
   $('say').style.top = Math.min(m.low + (m.phone ? 20 : 10), close ? top - (MX.on() ? MX.below(m) + 66 : 34) : 1e4) + 'px'; $('say').classList.toggle('close', close);
   const wheel = $('ask').classList.contains('wheel'), ws = wheelSize(m);
   $('ask').style.cssText = wheel ? `top:${m.cy}px;width:${ws}px;height:${ws}px` : `top:${$('ask').classList.contains('lean') ? m.low + (m.phone ? 20 : 6) : m.phone ? Math.max(172, m.cy - $('ask').offsetHeight / 2) : m.low + 6}px`;
-  if (waiting?.kind === 'cards') $('ask').style.top = Math.max(50, top - clear - (m.phone ? 46 : 8) - $('ask').offsetHeight) + 'px';      // clear of the cards you mark
+  if (waiting?.kind === 'cards' || waiting?.slow) $('ask').style.top = Math.max(50, top - clear - (m.phone ? 46 : 8) - $('ask').offsetHeight) + 'px';      // clear of the cards you mark
   const rl = game.roundsLeft(), yours = !game.duel || !game.duel.final && game.duel.a !== 0 && game.duel.b !== 0 ? null : game.turnsLeft(0), waits = game.paused ? game.turnsLeft(0) !== null && yours === null ? game.turnsLeft(0) : game.paused.left?.get(0) ?? game.paused.rounds : 0;
   $('rounds').textContent = rl === null || game.over ? '' : `${game.duel.final ? 'Final duel' : 'Duel'}: ${yours === null ? `${plural(rl, 'round')} left` : yours === 1 && game.turn === 0 && !game.duel.fresh ? 'your last turn' : `${m.phone ? '' : 'you have '}${yours ? plural(yours, 'turn') : 'no turns'} left`}${game.paused ? m.phone ? ` (final: ${waits})` : `. In the final duel after it: ${waits}` : ''}`;
   magazine();
@@ -948,7 +948,7 @@ function tip(bad) {
     discard: `Click a card in your hand, or pull it up a little, to discard it${waiting.left > 1 ? `: ${waiting.left} to go` : ''}.`,
     cards: waiting.text, ask: waiting.text,
     zero: waiting.why ? 'Click a face-down card to take it.' : `Click a face-down card to discard it${waiting.left > 1 ? `: ${waiting.left} to go` : ''}.`,
-    more: `Click another ${waiting.n} to add it, or No to play what you have.`,
+    more: waiting.slow ? `Click another ${waiting.n} to play it too. You discard when you are done.` : `Click another ${waiting.n} to add it, or No to play what you have.`,
     target: swapping ? $('ask').querySelector('p')?.textContent + '.' : 'Pick an opponent.', color: 'Pick a colour.',
   }[waiting.kind] || '';
 }
@@ -1010,6 +1010,7 @@ function clickCard(id) {
   if (waiting?.kind === 'more') {
     const card = waiting.options.find(c => c.id === id);
     if (!card) return tip(`Only another ${waiting.n} can join.`);
+    if (lastStand([card])) return tip(lastTip([card], 'Click'));
     sel = [];
     return answer([card]);
   }
@@ -1033,7 +1034,7 @@ function lastStand(cards) {
   const n = cards[0].n, left = me().hand.length - cards.length, key = cards.map(c => c.id).sort().join() + game.moves;
   // Your last 2s, with only one player to swap with: there and straight back leaves you with nothing.
   const back = n === 2 && (cards.length + (waiting.kind === 'more' ? holding?.cards.length || 0 : 0)) % 2 === 0 && game.opponents(0).length === 1;
-  if (!royal() || left > (n === 5 ? cards.length : 0) || [6, 9].includes(n) || n === 2 && !back || n === 3 && game.discard.length && !game.rules.strike || n === 0 && game.suitsWith(0, cards).size >= game.quad(me()) || !game.canPlay(me(), cards) || warned === key) return false;
+  if (!royal() || left > (n === 5 ? cards.length + (waiting.kind === 'more' ? waiting.count : 0) : 0) || [6, 9].includes(n) || n === 2 && !back || n === 3 && game.discard.length && !game.rules.strike || n === 0 && game.suitsWith(0, cards).size >= game.quad(me()) || !game.canPlay(me(), cards) || warned === key) return false;
   warned = key; sfx('no'); return true;
 }
 const lastTip = (cards, again) => (cards[0].n === 2 ? `These swap your hands and swap them straight back, so you end up with no cards and are out. ${again} them again if you mean it.` : `That empties your hand, and in Battle Royale you are out without cards. ${again} ${cards.length > 1 ? 'them' : 'it'} again if you mean it.`);
@@ -1557,7 +1558,9 @@ const human = {
   staying: () => staying,
   rest: () => { sel = []; if (dropped?.spot === 'aside') dropped = null; return need('rest'); },
   /* You just played a number and hold more of it: a few seconds to add them. */
-  more(g, p, { n, options, ms }) {
+  more(g, p, { n, options, ms, count, quiet }) {
+    // 5s: as many as you like, one by one, and only then the discards. The clock of your turn runs, not a short one.
+    if (!ms) { sfx('more'); choices(`Play another ${n}${quiet ? '' : ' before you discard'}?`, [{ value: null, label: quiet ? 'No' : `Discard ${Math.min(count, p.hand.length)} now` }]); return need('more', { n, options, count, slow: true }); }
     choices(`Add another ${n}?`, [{ value: null, label: 'No' }]);
     const left = document.createElement('i');
     left.className = 'time';
@@ -1648,7 +1651,7 @@ const clock = (() => {
     return stand[name](g, p, q, r);
   };
   async function over(job) {
-    const w = waiting, g = game; job.over = true; late = job.own; sel = [];
+    const w = waiting, g = game; job.over = true; late = job.own && job.name !== 'more'; sel = [];
     if (w.kind === 'race') {                            // nobody else could begin: your first card that fits does
       const pile = [0, 1].find(i => me().hand.some(c => g.canOpen(me(), [c], i)));
       return w.claim({ cards: [me().hand.find(c => g.canOpen(me(), [c], pile))], pile });
@@ -1660,13 +1663,14 @@ const clock = (() => {
     }
     if (job.name === 'rest' || job.name === 'turn' && !g.due && (g.drewThisTurn || fatal())) return answer({ type: 'pass' });
     if (job.name === 'turn') return answer({ type: 'draw' });
+    if (job.name === 'more') { answer(null); return layout(); }
     const v = await reply(job.name, job.args);
     if (g === game && waiting === w) { answer(v); layout(); }
   }
   setInterval(() => {
     const n = performance.now(), d = Math.min(250, n - was), race = waiting?.kind === 'race' && game && me().hand.some(c => [0, 1].some(i => game.canOpen(me(), [c], i))) && waiting; was = n;
     const job = race ? race.job ||= { g: game, own: true } : jobs.at(-1);
-    const on = !!job && job.g === game && !job.over && !!waiting && waiting.kind !== 'more';
+    const on = !!job && job.g === game && !job.over && !!waiting && (waiting.kind !== 'more' || !!waiting.slow);
     box.classList.toggle('on', on && (!race || !!race.hint)); if (!on) return;
     if (!paused()) left -= d;
     const s = Math.max(0, Math.ceil(left / 1000));
@@ -1674,7 +1678,7 @@ const clock = (() => {
     if (s !== last && s && s <= 5 && !paused()) sfx('tick', { last: s === 1 }); last = s;
     if (left <= 0 && !(drag?.on && left > -1500)) over(job);
   }, 100);
-  for (const name of ['turn', 'rest', 'discard', 'pick', 'target', 'color', 'cards', 'ask', 'react', 'order', 'handOut']) {
+  for (const name of ['turn', 'rest', 'more', 'discard', 'pick', 'target', 'color', 'cards', 'ask', 'react', 'order', 'handOut']) {
     const f = human[name];
     human[name] = async (...args) => {
       const g = args[0], own = g.turn === 0, job = { name, args, g, own };
