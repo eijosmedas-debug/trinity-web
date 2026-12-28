@@ -4002,7 +4002,7 @@ async function smash(picture, lay, gone) {
   d.addEventListener('click', e => { if (began && beside(e)) d.close(); began = false; });
   d.addEventListener('close', () => { if (!document.body.classList.contains('playing') && d.returnValue !== 'start') { TrinityHome.setMode($('s-mode').value); setAugs(); } });
 }
-$('setup-form').addEventListener('submit', e => { if (e.submitter?.value === 'start') { e.preventDefault(); TrinityHome.setMode($('s-mode').value); setAugs(); launch(); } });
+$('setup-form').addEventListener('submit', e => { if (e.submitter?.value === 'start') { e.preventDefault(); if (TrinityHome.partyStop()) return $('setup').close(); TrinityHome.setMode($('s-mode').value); setAugs(); launch(); } });
 $('end').addEventListener('close', async () => { const v = $('end').returnValue, up = TrinityHome.risen(); if (up && FX.rise) { clearStage(); await FX.rise(up); } if (!MX.on() || matchDone) cast = null; if (v === 'again') depart(); else { goHome(); if (v === 'cup') TrinityHome.nextCup(); } });
 /* A new rank has the screen to itself: the winner's name and what was said go first. */
 function clearStage() { $('say').textContent = ''; document.querySelectorAll('.talk').forEach(e => e.remove()); for (const e of $('fx').querySelectorAll('.winner, .placing, .champ')) { e.classList.remove('winner', 'placing', 'champ'); e.remove(); } }

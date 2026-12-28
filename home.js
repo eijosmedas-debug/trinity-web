@@ -177,6 +177,7 @@ function trialSheet() {
   sheet('Test game', `<p class="two-text">Pick up to ${TRY} augments. You have them from the first turn, whether you own them or not. Nothing in a test is saved.</p>
   <div class="try-bar"><div class="try-mine">${Array.from({ length: TRY }, (_, i) => { const id = trying.ids[i]; return id ? `<button type="button" data-do="try:${id}" aria-label="Remove ${by(id).name}"><img src="art/aug-${id}.webp" alt=""></button>` : '<i></i>'; }).join('')}</div><button type="button" class="gold" data-go="trystart">Start the test</button></div>
   <h3 class="mods">Opponents</h3>${seg('n', [1, 2, 3, 4, 5].map(n => [n, n]))}<h3 class="mods">Their augments</h3>${seg('foes', [[false, 'None'], [true, 'Random']])}<h3 class="mods">Mode</h3>${seg('mode', Object.entries(Trinity.MODES).map(([id, m]) => [id, m.name]))}
+  <h3 class="mods">Party, only to look at</h3><div class="two try-row" role="group">${[['0', 'Off'], ['1', '1 friend'], ['3', '3 friends'], ['5', 'Full'], ['2m', 'Not leader']].map(([v, t]) => `<button type="button" data-do="partyshow:${v}">${t}</button>`).join('')}</div>
   ${W.RARITY.map(r => `<h3 class="mods ${r}">${r[0].toUpperCase() + r.slice(1)}</h3><div class="try-all">${W.ALL.filter(a => a.rarity === r).map(a => `<button type="button" data-do="try:${a.id}" aria-pressed="${trying.ids.includes(a.id)}" title="${esc(TrinityMayhem.BY[a.id].text)}"><img src="art/aug-${a.id}.webp" alt="" loading="lazy"><span>${a.name}</span></button>`).join('')}</div>`).join('')}`);
   $('sheet').scrollTop = at;
 }
@@ -215,6 +216,35 @@ const TABS = [['overview', 'Overview', 'person'], ['collection', 'Collection', '
 
 const menu = on => (on !== 'home' && CUPNAV.some(x => x[0] === on) ? CUPNAV : NAV).map(([go, t, i]) => `<button class="tag n-${go} ${go === on ? 'on' : ''}" ${go === on ? 'aria-current="page"' : ''} data-go="${go}">${ico(i)}<span>${t}</span>${go === 'pass' && ready().length ? `<em aria-label="${ready().length} to claim">${ready().length}</em>` : go === 'packs' && waiting() ? `<em aria-label="${waiting()} to open">${waiting()}</em>` : ''}</button>`).join('');
 
+/* ---------- the party ----------
+   Whoever you play with takes the place of the news, the quests and the rewards on the right. The leader picks the mode and starts.
+   Open: free seats are filled when the leader presses Play. Locked: only the party plays. Nobody can join from another computer
+   yet: that needs a server. mates: everybody but you, {name, photo, border, rank, sample}. lead: who leads, 0 for you. */
+const SEATED = 6;
+const party = { on: false, open: true, ...store.get('party', {}), mates: [], lead: 0 };
+const keepParty = () => store.set('party', { on: party.on, open: party.open });
+const leads = () => !party.on || party.lead === 0, leader = () => (party.lead ? party.mates[party.lead - 1].name : P.name);
+/* Shown from the Test window only, to see what a party looks like. They are nobody, and can not play. */
+const sampleMates = n => SEATS.slice(0, n).map((name, i) => ({ name, photo: Object.keys(PHOTOS).filter(x => x !== plain(P.photo))[(i * 3) % 7], border: RANKS[(i * 2 + 1) % 9][0], rank: RANKS[(i * 2 + 1) % 9][1], sample: true }));
+function drawParty() {
+  const all = [{ name: P.name, photo: P.photo, border: P.border, rank: RANKS[tier()][1], me: true }, ...party.mates], boss = leads(), free = SEATED - all.length;
+  const seat = (m, i) => `<div class="p-seat ${i === party.lead ? 'lead' : ''}">${face(m.photo, m.border)}<b>${esc(m.name)}</b><small>${i === party.lead ? `${ico('crown')}Leader` : m.rank}</small>${boss && !m.me ? `<button class="p-out" data-do="partyout:${i - 1}" aria-label="Remove ${esc(m.name)} from the party">✕</button>` : ''}</div>`;
+  const none = `<button class="p-seat free" data-go="invite" aria-label="Invite a friend"><i>${ico(party.open ? 'plus' : 'lock')}</i><b>Invite</b><small>${party.open ? 'Open seat' : 'Locked seat'}</small></button>`;
+  return `<section class="party cut" aria-label="Your party"><h2>${ico('people')}<span>${boss ? 'Your party' : `${esc(leader())}’s party`}</span><b>${all.length} / ${SEATED}</b></h2>
+  <div class="p-seats">${all.map(seat).join('')}${none.repeat(free)}</div>
+  <div class="two p-lock" role="group" aria-label="Who can play with you">${[[true, 'Open'], [false, 'Locked']].map(([v, t]) => `<button type="button" data-do="partylock:${v}" aria-pressed="${party.open === v}" ${boss ? '' : 'disabled'}>${v ? '' : ico('lock')}${t}</button>`).join('')}</div>
+  <p class="p-say">${!free ? 'The party is full. Only the six of you play.' : party.open ? `When ${boss ? 'you press Play' : 'the leader starts'}, free seats are filled with computer players.` : 'Only your party plays. Nobody is added.'}</p>
+  <button class="p-game" data-go="modes"><span><small>${boss ? 'You choose for everyone' : `${esc(leader())} chooses for everyone`}</small><b>${modeTitle(mode, modifier() === 'classic' ? false : modifier()) || Trinity.MODES[mode].name}</b></span>${boss ? ico('next') : ico('lock')}</button>
+  <div class="p-foot"><button class="pill" data-go="quests">Quests${unpaid().length ? `<em>${unpaid().length}</em>` : ''}</button><button class="pill" data-do="partyleave:1">Leave party</button></div></section>`;
+}
+/* Why Play does not start now, or nothing. */
+function partyStop() {
+  if (!party.on) return false;
+  if (!leads()) { soon('Waiting for the leader', `${esc(leader())} leads this party, and starts the game for everyone.`); return true; }
+  if (party.mates.some(m => m.sample)) { soon('Only examples', 'The friends in this party are examples, to show what it looks like. They can not play. Choose “Off” under Party in the Test window to remove them.'); return true; }
+  if (!party.open && !party.mates.length) { sheet('Your party is locked', '<p>You are the only one in it, and a locked party plays alone. Open it, and the free seats are filled when you start.</p><button class="gold" type="button" data-do="partyplay:1">Open it and play</button>'); return true; }
+  return false;
+}
 function drawHome() {
   const l = level(), q = span === 'week' ? weekly() : quests(), due = unpaid().length, n = NEWS[slide];
   return `<div class="page dash"><div class="land"></div>${top()}
@@ -223,10 +253,10 @@ function drawHome() {
   <button class="play" data-go="play" aria-label="Play"><img src="art/play.webp" alt=""></button>
   ${nowPlaying()}
   <div class="trio">${[['modes', 'Gamemodes', 'cards'], ['tournament', 'Tournament', 'trophy'], ['profile', 'Profile', 'person']].map(([go, t, i]) => `<button class="cut t-${go}" data-go="${go}">${ico(i)}<span>${t}</span></button>`).join('')}</div>
-  <div class="right"><section class="news cut">${n.art}<div><h2>${n.title}</h2><button class="pill" data-go="news">Learn more ${ico('next')}</button></div></section>
+  <div class="right">${party.on ? drawParty() : `<section class="news cut">${n.art}<div><h2>${n.title}</h2><button class="pill" data-go="news">Learn more ${ico('next')}</button></div></section>
   <div class="dots">${NEWS.map((_, i) => `<button data-slide="${i}" class="${i === slide ? 'on' : ''}" aria-label="News ${i + 1}"></button>`).join('')}</div>
   <section class="quests cut"><h2><span class="spans" role="group" aria-label="Quests">${[['day', 'Daily'], ['week', 'Weekly']].map(([id, t]) => `<button data-do="span:${id}" aria-pressed="${id === span}">${t}</button>`).join('')}</span><button class="more" data-go="quests">All quests</button><b>${q.filter(x => x.done).length} / ${q.length}</b></h2>${q.map(x => `<div class="quest ${x.done ? 'done' : ''}"><i class="box">${x.done ? ico('check') : ''}</i><span>${x.text}${meter(x.at, x.of)}</span><small>${x.at} / ${x.of}</small></div>`).join('')}</section>
-  <div class="prize ${due ? 'due' : ''}"><button class="cut" data-go="claim"><img src="art/chest.webp" alt=""><span><b>Rewards</b><small>${due ? 'Claim now' : 'Finish a quest'}</small></span>${ico('next')}</button>${due ? `<em>${due}</em>` : ''}</div></div></div>`;
+  <div class="prize ${due ? 'due' : ''}"><button class="cut" data-go="claim"><img src="art/chest.webp" alt=""><span><b>Rewards</b><small>${due ? 'Claim now' : 'Finish a quest'}</small></span>${ico('next')}</button>${due ? `<em>${due}</em>` : ''}</div>`}</div></div>`;
 }
 
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
@@ -566,13 +596,14 @@ const soon = (title, text) => sheet(title, `<p>${text}</p>`);
 const GO = {
   home() { show('home'); }, pass() { show('pass'); }, quests() { show('quests'); },
   xp() { sheet('How to earn XP', `<ul class="rulelist"><li>Time at the table: ${W.XP.minute} XP a minute, for up to ${W.XP.most} minutes a match. If nothing happens for more than a minute, the rest of that wait does not count.</li><li>Your place: ${W.XP.beaten} XP for every player you finish ahead of, and ${W.XP.win} more for a win.</li><li>Winning with all four 6s: ${num(W.FEATS.sixes.xp)} XP and ${W.FEATS.sixes.points} rank points extra.</li><li>Eliminations: ${W.FEATS.felled.xp} XP and ${W.FEATS.felled.points} rank points for every player you eliminate yourself. Eliminate everyone at a table of three or more, and you get ${num(W.FEATS.all.xp)} XP and ${W.FEATS.all.points} rank points on top.</li><li>Mayhem: ${num(W.XP.set)} XP extra when you win two games and take the set.</li><li>Weekly quests and challenges give the most, up to ${num(W.STEPS[2].xp)} XP at once.</li><li>Death Grip: ${W.GRIP.xp} XP and ${W.GRIP.coins} credits for every player you bring back. If you eliminated them yourself, ${W.GRIP.points} rank points as well.</li><li>An XP boost from the battle pass adds 50% to a match.</li></ul><p>All XP counts for both your level and the battle pass. A new tier opens every ${num(W.PASS.step)} XP.</p>`); }, profile() { show('profile'); }, looks() { show('profile'); tab = 'looks'; draw(); },
-  play() { match = false; trial = null; TrinityHome.onplay(); }, trial() { trialSheet(); },
-  trystart() { store.set('trying', trying); match = false; trial = { ids: [...trying.ids], foes: trying.foes, mode: trying.mode }; $('sheet').close(); TrinityHome.onplay(SEATS.slice(0, trying.n).map(name => ({ name, level: 'medium' }))); }, setup() { TrinityHome.onsetup(); }, modes() { sheet('Gamemodes', `<h3 class="mods">Modifiers</h3>${twoWay()}<p class="two-text">${PLAY[modifier()][1]}</p><h3 class="mods">Mode</h3>` + Object.entries(Trinity.MODES).map(([id, m]) => `<button class="mode ${id === mode ? 'on' : ''}" data-mode="${id}" aria-pressed="${id === mode}"><img src="${id === 'classic' ? 'cards/back.jpg' : `art/mode-${id}.webp`}" alt=""><span><b>${m.name}</b><small>${m.text}</small></span>${id === mode ? ico('check') : ''}</button>`).join('') ); },
+  play() { if (partyStop()) return; match = false; trial = null; TrinityHome.onplay(); }, trial() { trialSheet(); },
+  trystart() { store.set('trying', trying); match = false; trial = { ids: [...trying.ids], foes: trying.foes, mode: trying.mode }; $('sheet').close(); TrinityHome.onplay(SEATS.slice(0, trying.n).map(name => ({ name, level: 'medium' }))); }, setup() { TrinityHome.onsetup(); }, modes() { if (!leads()) return soon('The leader chooses', `${esc(leader())} picks the game mode for everyone in the party.`); sheet('Gamemodes', `<h3 class="mods">Modifiers</h3>${twoWay()}<p class="two-text">${PLAY[modifier()][1]}</p><h3 class="mods">Mode</h3>` + Object.entries(Trinity.MODES).map(([id, m]) => `<button class="mode ${id === mode ? 'on' : ''}" data-mode="${id}" aria-pressed="${id === mode}"><img src="${id === 'classic' ? 'cards/back.jpg' : `art/mode-${id}.webp`}" alt=""><span><b>${m.name}</b><small>${m.text}</small></span>${id === mode ? ico('check') : ''}</button>`).join('') ); },
   collection() { show('collection'); }, packs() { show('packs'); }, vision() { DO.coll('augments'); }, cards() { TrinityHome.oncards(); }, tournament() { show('tournament'); }, leaders() { show('leaders'); },
   register() { P.cup = { stage: 0, state: 'in', places: [] }; save(); TrinitySound?.play('laurels'); draw(); },
   cup() { const s = W.STAGES[P.cup.stage]; match = true; trial = null; TrinityHome.onplay(s.foes.map((level, i) => ({ name: W.RIVALS[P.cup.stage][i], level }))); },
   backdrop() { sheet('Background', `<p>It lies behind your portrait on your profile.</p><div class="bgs">${Object.entries(BGS).map(([id, t]) => `<button type="button" data-do="bg:${id}" aria-pressed="${P.bg === id}" class="${P.bg === id ? 'on' : ''} ${bgOpen(id) ? '' : 'shut'}" aria-label="${t}${bgOpen(id) ? '' : ', from the battle pass'}"><img src="art/bg-${id}.webp" alt=""><span>${t}${bgOpen(id) ? '' : '<small>Battle pass</small>'}</span></button>`).join('')}</div>`); },
-  bracket() { show('bracket'); }, cupgames() { show('cupgames'); }, prizes() { show('prizes'); }, cuprules() { show('cuprules'); }, friends() { soon('Friends', 'Friends open when Trinity can be played online. For now you play against the computer.'); }, shop() { show('shop'); }, mail() { soon('Mail', 'No messages.'); },
+  bracket() { show('bracket'); }, cupgames() { show('cupgames'); }, prizes() { show('prizes'); }, cuprules() { show('cuprules'); }, friends() { party.on = true; keepParty(); show('home'); $('home').querySelector('.party').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); },
+  invite() { soon('Invite a friend', 'Soon you can send a friend a link here, and they join your party from their own computer or phone. Online play is not open yet, so nobody can join for now.'); }, shop() { show('shop'); }, mail() { soon('Mail', 'No messages.'); },
   notes() { P.unread = 0; save(); draw(); sheet('Notifications', P.notes.length ? `<ul class="notes">${P.notes.map(n => `<li><span>${esc(n.text)}</span><small>${ago(n.t)}</small></li>`).join('')}</ul>` : '<p>Nothing yet. What you earn is listed here.</p>'); },
   news() { const n = NEWS[slide]; n.act ? GO[n.act]() : soon(n.head, n.text); },
   ranked() { sheet('Ranked', ladder()); },
@@ -619,6 +650,10 @@ const DO = {
   tryset(s) { const [k, v] = s.split('='); trying[k] = k === 'n' ? Math.max(+v, trying.ids.includes(TrinityMayhem.BY.digger.id) ? 2 : 1) : k === 'foes' ? v === 'true' : v; trialSheet(); $('sheet-body').querySelector(`[data-do="tryset:${s}"]`)?.focus({ preventScroll: true }); },
   puton(id) { if (!hasEffect(id)) return; putOn(id); draw(); $('home').querySelector(`[data-do="stage:${id}"]`)?.focus({ preventScroll: true }); },
   span(id) { span = id; draw(); },
+  partylock(v) { if (!leads()) return; party.open = v === 'true'; keepParty(); draw(); $('home').querySelector(`[data-do="partylock:${v}"]`)?.focus({ preventScroll: true }); },
+  partyout(i) { party.mates.splice(+i, 1); draw(); }, partyleave() { Object.assign(party, { on: false, open: true, mates: [], lead: 0 }); keepParty(); draw(); },
+  partyplay() { party.open = true; keepParty(); $('sheet').close(); GO.play(); },
+  partyshow(s) { const n = parseInt(s) || 0; Object.assign(party, { on: n > 0, mates: sampleMates(n), lead: s.endsWith('m') ? 1 : 0 }); $('sheet').close(); show('home'); },
   tier(n) { if (page !== 'pass') show('pass'); chosen = +n; said = ''; draw(); roadTo(true); if (!calm.matches) $('home').querySelector('.bp-show .rp, .bp-show .xps')?.animate([{ opacity: 0, transform: 'translateY(10px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.3,1)' }); },
   claim(n) {
     if (n === 'all') {
@@ -1187,7 +1222,7 @@ window.TrinityHome = {
   close() { $('home').hidden = true; $('loading').hidden = true; $('loading').textContent = ''; document.body.classList.remove('at-home'); },
   refresh: () => { if (!$('home').hidden) draw(); }, nextCup: () => { if (P.cup?.state === 'in') GO.cup(); }, load, heroes, fill: () => fill($('end')), tier: () => tier(), rank: () => Math.min(8, P.points / TIER), person, picture, note, fresh, result, player: P,
   risen() { const r = risen; risen = null; return r && { photo: `art/avatar-${P.photo}.webp`, from: rankArt(r.from), to: rankArt(r.to) }; }, rankArt,
-  onplay() {}, onsetup() {}, oncards() {}, ondress() {}, async onstage() {}, offstage() {},
+  partyStop, onplay() {}, onsetup() {}, oncards() {}, ondress() {}, async onstage() {}, offstage() {},
   worn: slot => wearing(slot), tokenArt: () => tokenPic(P.token), ghost: () => face('knight', 'silver'),
   augments: () => Object.keys(P.augs), get trial() { return trial; }, get mode() { return match ? 'classic' : trial ? trial.mode : mode; }, get mayhem() { return !!trial || !match && mayhem; }, get aram() { return !trial && !match && mayhem && aram; }, setMayhem, modeTitle, get cup() { return match; }, setMode(id) { match = false; trial = null; setMode(id); },
 };
