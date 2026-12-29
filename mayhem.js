@@ -48,7 +48,7 @@ const AUGS = [
     ['robin', 'Robin Hood', 0, 'none', 'Cards your 0s take can be given to someone else.'],
     ['tax', 'Tax Deduction', 1, 'turn', 'Discard half of your hand, rounded down.'],
     ['calculated', 'Calculated Move', 1, 'turn', 'Your other augments get all their uses back.'],
-    ['roulette', 'Roulette', 1, 'turn', 'Turn a card from the draw pile. Its number counts down each time a player starts a turn, and whoever starts the last one is eliminated. Skipped players do not count. It goes on when whoever used it has left, and several can run at once.'],
+    ['roulette', 'Roulette', 1, 'turn', 'Turn a card from the draw pile. Its number counts down each time a player starts a turn, and whoever starts the last one is eliminated. A 0 eliminates you at once. Skipped players do not count. It goes on when whoever used it has left, and several can run at once.'],
     ['timeloop', 'Timeloop', 1, 'turn', 'Take two turns in a row.'],
     ['voidr', 'Void Reactor', 1, 'turn', 'Discard one card from your hand.'],
     ['interest', 'Interest', 0, 'none', 'Your 9s: the hand need not be discarded.'],
@@ -877,17 +877,17 @@ class Mayhem extends Game {
     for (const a of p.augs) if (a.key !== 'calculated' && a.max && a.left < a.max) a.left = a.max;
     await this.emit('refreshed', { p: p.i });
   }
-  /* A card from the draw pile decides how many turns are left. A 0 would leave none, so then another is drawn. */
+  /* A card from the draw pile decides how many turns are left. A 0 leaves none: it hits whoever used it, there and then. */
   async use_roulette(p, spend) {
     await spend();
-    const cards = [];
-    do { const [c] = this.take(1); if (!c) break; cards.push(c); } while (!cards[cards.length - 1].n && cards.length < 9);
+    const cards = this.take(1), left = cards[0]?.n || 0, guarded = this.isSafe(p);
     this.discard.push(...cards);
-    const left = cards.length ? cards[cards.length - 1].n : 0;
     await this.tellShuffled();
     const id = this.shots = (this.shots || 0) + 1;
-    await this.emit('roulette', { p: p.i, left, cards, id });
+    await this.emit('roulette', { p: p.i, left, cards, id, guarded });
     if (left) this.bombs.push({ id, left, by: p.i });
+    else if (!cards.length) return;
+    else if (guarded) await this.emit('block', { p: p.i, id: BY.roulette.id }); else await this.eliminate(p);
   }
   async use_timeloop(p, spend) { await spend(); p.extra = true; }
   async use_voidr(p, spend) {

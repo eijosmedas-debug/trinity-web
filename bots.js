@@ -537,10 +537,10 @@ class Bot {
     const plays = game.playable(p), stuck = !due && !plays.length, dry = stuck && game.drewThisTurn, pay = game.strike ? game.discard.length : game.penalty(p), caught = due && !plays.length;
     const suits = SUITS.map(s => count(p.hand, c => c.s === s && !isWild(c))), spent = p.augs.filter(a => a.max && a.left < a.max && a.key !== 'calculated').length, shot = !due && p.augs.some(a => a.key === 'roulette' && !a.left);
     const other = () => { game.active = 1 - game.active; const n = p.hand.filter(c => game.fits(c)).length; game.active = 1 - game.active; return n; };
-    const risk = () => { let at = p.i, hits = 0; const d = game.duel && !game.duel.final && game.duel; for (let k = 1; k < 12; k++) { at = d ? (at === d.a ? d.b : d.a) : game.nextFrom(at); if (at === p.i) hits++; } return hits / 11; };      // nobody knows the number yet
+    const risk = () => { let at = p.i, hits = 0; const d = game.duel && !game.duel.final && game.duel; for (let k = 1; k < 12; k++) { at = d ? (at === d.a ? d.b : d.a) : game.nextFrom(at); if (at === p.i) hits++; } return (hits + 1) / 12; }, gamble = () => risk() < .5 || risk() === .5 && foes.every(f => f.hand.length < h);      // nobody knows the number yet, and a 0 hits yourself
     const plan = () => this.swapPlan(game, p, h, game.swappable(p.i), 3);
     // Battle Royale: only what brings cards, saves you, or ends somebody else.
-    const royal = { dilemma: () => h < 9, rewind: () => caught && !!game.duel && pay >= 3, safe: () => h <= 2, trade: () => h > 2, knight: () => false, leverage: () => h <= 5, capitalist: () => h <= 9, saboteur: () => Math.max(...foes.map(f => f.hand.length)) >= 11, exit: () => !due && stuck && other() > 0, malware: () => stuck && !dry, circular: () => dry, roulette: () => !due && risk() < .5, calculated: () => spent > 1 || shot, loan: () => dry && this.borrows(game, p) };
+    const royal = { dilemma: () => h < 9, rewind: () => caught && !!game.duel && pay >= 3, safe: () => h <= 2, trade: () => h > 2, knight: () => false, leverage: () => h <= 5, capitalist: () => h <= 9, saboteur: () => Math.max(...foes.map(f => f.hand.length)) >= 11, exit: () => !due && stuck && other() > 0, malware: () => stuck && !dry, circular: () => dry, roulette: () => !due && gamble(), calculated: () => spent > 1 || shot, loan: () => dry && this.borrows(game, p) };
     const want = game.rules.royale ? royal : {
       rewind: () => caught && pay >= 3, loan: () => dry && this.borrows(game, p), power: () => caught && pay >= 4, risk: () => game.strike && caught && pay >= 4,
       phantom: () => !p.phantom && (h > 1 || !due), safe: () => h <= 3 && foes.length > 0,
@@ -548,7 +548,7 @@ class Bot {
       saboteur: () => low <= 3, leverage: () => h >= 12, bus: () => { if (due) return false; const x = plan(); return x && !x.out && !x.gift && (x.kills > 0 || x.mine <= h - 3); },
       mulligan: () => !due && this.spare(game, p).length > 1, knight: () => !due && (stuck && Math.max(...suits) > 1 || low <= 2 && Math.max(...suits) > 0 && !game.lock),
       malware: () => stuck && !dry, circular: () => dry, deadman: () => dry && h > 2, exit: () => !due && (h <= 5 || stuck) && other() > (stuck ? 0 : 1),
-      roulette: () => !due && risk() < .5, timeloop: () => !due && !stuck && (h <= 4 || late), guru: () => !due && (this.longRun(game, p, true).length > 2 || h === 1 && [2, 3, 9].includes(p.hand[0].n) && !game.rules.royale && game.lastPlay(p) && game.fits(p.hand[0])),
+      roulette: () => !due && gamble(), timeloop: () => !due && !stuck && (h <= 4 || late), guru: () => !due && (this.longRun(game, p, true).length > 2 || h === 1 && [2, 3, 9].includes(p.hand[0].n) && !game.rules.royale && game.lastPlay(p) && game.fits(p.hand[0])),
       clone: () => { if (due || stuck) return false; const b = this.best(game, p); return b && b.cards.length === 1 && [7, 5, 0].includes(b.cards[0].n) && h > 2; },
       calculated: () => spent > 1 || shot || spent && late,
     };

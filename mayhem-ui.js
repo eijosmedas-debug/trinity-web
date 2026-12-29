@@ -1099,13 +1099,14 @@ const handlers = {
     if (wheelOf(p)) await wheelTurn(p, 0, won);
     say(won ? `The wheel stops: ${nameOf(p)} ${verb(p, 'win', 'wins')}!` : `The wheel stops: ${nameOf(p)} ${verb(p, 'hold', 'holds')} ${plural(T.game.players[p].hand.length, 'card')}, and only 7 are allowed.`); layout(); await big(won ? 'Jackpot' : `Lucky Wheel: ${T.game.players[p].hand.length} cards, only 7 allowed`, won ? 900 : 2000, won ? 'gold' : 'red'); },
   /* The number of turns comes from the draw pile, for everyone to see. */
-  async roulette({ p, left, cards, id }) {
+  async roulette({ p, left, cards, id, guarded }) {
     magOut(id, p); say('Roulette: the next card decides how many turns are left.');
     for (const c of cards) {
       if (c.n) setTimeout(() => say(`Roulette: ${plural(left, 'turn')} left, and whoever starts the last one is eliminated.`), 1150 * pace());
-      await fromDraw(c, c.n ? `${plural(left, 'turn')} left` : 'A 0: draw another', c.n ? '#ff4d45' : '#cdbb98', c.n ? 1100 : 800);
+      await fromDraw(c, c.n ? `${plural(left, 'turn')} left` : 'A 0: no turns left', '#ff4d45', 1100);
     }
-    layout(); if (left) await magLoad(id, left); else magAway(id);
+    layout(); if (left) return magLoad(id, left); magAway(id); if (!cards.length) return;
+    say(`Roulette: a 0. The shot hits ${p === 0 ? 'you' : nameOf(p)}${guarded ? ', but nothing can touch ' + (p === 0 ? 'you' : 'them') : ''}.`); await T.aimAt(p, guarded);      // straight at whoever used it
   },
   async tick({ id, left, p, guarded, gone }) { layout(); await magPop(id, left); if (left) { say(`Roulette: ${shots(T.game.bombs)}.`); return wait(left < 3 ? 260 : 60); } magAway(id); if (gone) return; say(`Roulette: the last turn is ${p === 0 ? 'yours' : nameOf(p) + '’s'}.`); await T.aimAt(p, guarded); },
   async turned({ p, card }) {
