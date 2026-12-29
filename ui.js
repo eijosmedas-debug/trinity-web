@@ -3386,7 +3386,7 @@ const on = {
     const odd = times % 2, starter = thrownLast.n === 10 && thrownLast.chained;
     say(starter && times > 1 ? `The starter 10 counts too, so that makes ${times}: ${odd ? 'direction reversed' : 'same direction'}.` : odd ? 'Play direction reversed.' : `${times} × 10 cancel each other out: same direction.`);
     spinCoin(times); { const own = worn('ten', game.turn); if (own) { const m = metrics(); FX.ten[own]({ ...actors(0, 0), back: !odd, dir: game.dir, x: m.W / 2, y: m.cy, w: $('token').clientWidth }); } } layout(); await wait(150 * speed); },
-  async reshuffle({ empty }) { sfx('shuffle'); settleStack(); say(empty ? 'The draw pile ran out. The cards under both play piles are shuffled into a new one.' : 'The discard pile is shuffled back into the draw pile.'); layout(); await wait(600 * speed); },
+  async reshuffle({ empty, under, discard }) { sfx('shuffle'); settleStack(); say(empty ? `The draw pile ran out. ${!under ? 'The discard pile is' : `The cards under both play piles${discard ? ' and the discard pile' : ''} are`} shuffled into a new one.` : 'The discard pile is shuffled back into the draw pile.'); layout(); await wait(600 * speed); },
   async bonus({ p, kind, target }) {
     layout(); tip();
     if (kind === 'zeros') return say(`${royal() ? 'Four 0s' : 'All four 0s'}! ${nameOf(p)} ${verb(p, 'eliminate', 'eliminates')} ${target === 0 ? 'you' : nameOf(target)}.`);

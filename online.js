@@ -55,6 +55,7 @@ function got(m) {
     case 'refused': return end(m.text);
     case 'kicked': return end('You were removed from the party.');
     case 'elsewhere': return end('Your party is open in another window.');
+    case 'ended': if (!table || table.ended) return; drop(); return api.onend('The game ended while your connection was gone. Your party is still there.');      // whoever has seen the result stays with it
     case 'broken': drop(); return api.onend('Something went wrong in this game, and it had to stop. Your party is still there.', true);
     case 'begin':
       if (m.resume && table?.mirror && !table.dead && table.begin.id === m.id && table.begin.round === m.round) { table.queue.length = 0; return; }      // the same game, after a short break
@@ -87,7 +88,7 @@ async function run(human, { emit, trade, settle, cancel }) {
     m.take(x, trade);
     if (x.t === 'sync') { settle(); continue; }
     if (x.t === 'q') { ask(x); continue; }
-    if (x.e === 'opened') t.active.clear();
+    if (x.e === 'opened') t.active.clear(); if (x.e === 'over') t.ended = true;
     const d = m.open(x.d), done = Promise.resolve(emit(x.e, d)).catch(e => console.warn(e));
     await Promise.race([done, unseen(), ...(t.queue.length > 6 ? [pause(250)] : [])]);
     if (!live()) return;
