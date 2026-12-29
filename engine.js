@@ -697,7 +697,7 @@ class Game {
         t = await this.pickTarget(p, 'discard', left, count, options);
         card = t.hand[Math.floor(this.random() * t.hand.length)];
       }
-      if (await this.blocks(t, p, 'zero')) { immune.add(t); continue; }
+      if (await this.blocks(t, p, 'zero')) { if (this.nofx) break; immune.add(t); continue; }
       const o = owed.get(t) || { cards: 0, refilled: false };
       owed.set(t, o);
       if (t.hand.length <= 3) o.cards++;
@@ -720,7 +720,7 @@ class Game {
     for (let k = 0; k < count; k++) {
       const t = await this.pickTarget(p, 'swap', count - k, count, this.swappable(p.i, given));
       if (!t) return;
-      if (await this.blocks(t, p, 'swap')) continue;
+      if (await this.blocks(t, p, 'swap')) { if (this.nofx) return; continue; }
       given.push(t);
       await this.trade(p, t, count - k - 1, count);
       if (p.status !== 'active') return;

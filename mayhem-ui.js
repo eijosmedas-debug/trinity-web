@@ -726,11 +726,12 @@ const agent = {
     if (what === 'interest') [...$('ask-options').children].forEach((b, i) => { if (options[i]) b.classList.add(options[i] === 'keep' ? 'go' : 'stop'); });
     return need('ask', { text: Q[0].replace(/([^?])$/, '$1.') });
   },
-  react(g, p, { by, what }) {
+  react(g, p, { by, what, own = ['rewind'] }) {
     const w = { zero: 'takes a card from your hand', swap: 'swaps hands with you', duel: 'challenges you to a duel', stakes: 'plays High Stakes: everybody shows a card, and the lowest number is eliminated', redraw: 'gives you a new hand', skip: 'skips you', eliminate: 'eliminates you' }[what];
-    choices(`${nameOf(by)} ${w}. Use One-time Rewind?`, [{ value: true, label: 'Ignore it' }, { value: false, label: 'Let it happen' }]);
+    const names = own.map(k => BY[k].name).join(' or '), two = own.length > 1;
+    choices(`${nameOf(by)} ${w}. Use ${names}?${own.includes('power') ? ` ${two ? 'Power Switch turns' : 'It turns'} all card effects off until your next turn.` : ''}`, [...own.map(k => ({ value: k, label: two ? BY[k].name : k === 'power' ? 'Switch it off' : 'Ignore it' })), { value: false, label: 'Let it happen' }]);
     sfx('more');
-    return need('ask', { text: 'Use One-time Rewind, or save it.' });
+    return need('ask', { text: `Use ${names}, or save it.` });
   },
   /* Malware: click the cards in the order they should be drawn, and one again to take its number back. */
   order(g, p, cards) {

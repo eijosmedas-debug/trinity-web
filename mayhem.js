@@ -41,7 +41,7 @@ const AUGS = [
     ['lottery', 'Lottery Winner', 0, 'none', 'Your 9s: discard the hand, turn a card, and draw as many as its number.'],
     ['malware', 'Malware', 2, 'any', 'Look at the top 3 cards of the draw pile and rearrange them.'],
     ['rewind', 'One-time Rewind', 1, 'react', 'Ignore a card effect thrown at you.'],
-    ['power', 'Power Switch', 1, 'turn', 'Disable all card effects until your next turn, active ones too.'],
+    ['power', 'Power Switch', 1, 'turn', 'Disable all card effects until your next turn, active ones too. Also when one is thrown at you.'],
     ['bus', 'Public Transport', 1, 'turn', 'Swap hands three times.'],
     ['quick', 'Quick Draw', 0, 'none', 'Your single 9: discard your hand, draw 4, play again, draw 4.'],
     ['risk', 'Risk Management', 1, 'any', 'Shuffle the discard pile into the draw pile.'],
@@ -403,7 +403,7 @@ class Mayhem extends Game {
     for (const [k, i] of who.entries()) {
       const t = this.players[i];
       if (this.has(t, 'immovable')) { await this.emit('block', { p: t.i, id: BY.immovable.id }); return k; }
-      if (await this.blocks(t, p, 'skip')) return k;
+      if (await this.blocks(t, p, 'skip')) return this.nofx ? 0 : k;
     }
     return who.length;
   }
@@ -467,11 +467,14 @@ class Mayhem extends Game {
     if (this.has(p, 'double') && this.pending) { await this.spark(p, 'double'); this.pending *= 2; }
     if (this.pending) await this.emit('chain', { p: p.i, pending: this.pending });
   }
-  /* One-time Rewind: does this player ignore what is coming? */
+  /* Does this player stop what is coming? One-time Rewind ignores it. Power Switch turns every card effect off from here on, so whoever
+     asks this in a loop has to look at nofx: the rest of the cards do nothing either. */
   async blocks(t, p, what) {
     if (this.isSafe(t)) { await this.emit('block', { p: t.i, id: BY.safe.id }); return true; }
-    if (!this.ready(t, 'rewind') || !await t.agent.react(this, t, { by: p.i, what })) return false;
-    await this.spend(t, 'rewind');
+    const own = ['rewind', 'power'].filter(k => this.ready(t, k) && !(k === 'power' && this.nofx)); if (!own.length) return false;
+    const got = await t.agent.react(this, t, { by: p.i, what, own }), key = got === true ? own[0] : own.includes(got) ? got : null;
+    if (!key) return false;
+    if (key === 'power') await this.use_power(t, () => this.spend(t, key)); else await this.spend(t, key);
     return true;
   }
   /* Snake Oil: whoever is hit chooses the card. Robin Hood: it can go to someone else. */
@@ -528,6 +531,7 @@ class Mayhem extends Game {
     for (let k = 0; k < pairs; k++) {
       const t = await this.pickTarget(p, 'redraw', pairs - k, pairs, this.renewable(p));
       if (t) await this.renew(t, p);
+      if (this.nofx) break;
     }
   }
   /* A new hand by a 9 from player p. Interest: the old one stays (for yourself you may choose). */
@@ -574,13 +578,13 @@ class Mayhem extends Game {
     await super.card11(p, count, cards, chained);
   }
   /* High Stakes: instead of a duel everybody still in shows a card, and the lowest number is out. Those who tie for lowest show another.
-     The cards go to the discard pile and never into a hand. Who is safe, or ignores it with One-time Rewind, shows none. */
+     The cards go to the discard pile and never into a hand. Who is safe, or ignores it with One-time Rewind, shows none. With Power Switch nobody does. */
   async staked(p) {
     if (!this.has(p, 'stakes')) return false;
     await this.spark(p, 'stakes');
     this.turnEnded = true;      // like the start of a duel
     let low = [];
-    for (let k = 0; k < this.players.length; k++) { const x = this.players[(p.i + k) % this.players.length]; if (x.status === 'active' && (x === p || !await this.blocks(x, p, 'stakes'))) low.push(x); }
+    for (let k = 0; k < this.players.length; k++) { const x = this.players[(p.i + k) % this.players.length]; if (x.status === 'active' && (x === p || !await this.blocks(x, p, 'stakes'))) low.push(x); if (this.nofx) return true; }
     if (low.length < 2) return true;
     for (let round = 1; low.length > 1 && round < 50; round++) {
       const shown = [];
@@ -682,7 +686,7 @@ class Mayhem extends Game {
     if (this.emp) return no('All augments are disabled for now.');
     if (a.max !== 0 && mine.max && !mine.left) return no('Used up until the next game.');
     if (this.active === null) return no('The game has not started yet.');
-    if (a.when !== 'any' && (any || this.turn !== p.i)) return no('On your own turn.');
+    if (a.when !== 'any' && (any || this.turn !== p.i)) return no(a.key === 'power' ? 'On your own turn, and you will be asked when something hits you.' : 'On your own turn.');
     switch (a.key) {
       case 'aid': return no('It works by itself when you are eliminated.');
       case 'rewind': return this.due && !this.resting || no('You will be asked when something hits you. On your turn it stops a chain of 7s or 3s.');
