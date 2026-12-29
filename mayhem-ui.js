@@ -585,7 +585,7 @@ function showCard(p, id, pinned) {
   clearTimeout(soon); T.blur();
   open = { p, id, pinned };
   const can = mine && usable(id), why = can ? '' : mine ? g.whyNot : '';
-  const w = g.players[p], state = x.key === 'wheel' ? w.wheel ? turnsOf(6 - Math.min(5, w.wheel)) : w.spun ? 'The wheel has stopped' : `Starts by itself on ${mine ? 'your' : 'their'} first turn` : x.max ? x.left ? `${x.left} of ${x.max} left this game` : 'Used. Back in the next game' : 'No limit';
+  const w = g.players[p], state = x.key === 'wheel' ? w.wheel ? turnsOf(toCome(w), g.turn === p) : w.spun ? 'The wheel has stopped' : `Starts by itself on ${mine ? 'your' : 'their'} first turn` : x.max ? x.left ? `${x.left} of ${x.max} left this game` : 'Used. Back in the next game' : 'No limit';
   box.innerHTML = `<img src="${pic(id)}" alt="${a.name}: ${a.text}"><p>${g.emp ? 'Disabled for now' : state}</p>${!pinned ? mine && a.when !== 'none' && id !== BY.aid.id ? `<small>${can ? T.canHover.matches ? 'Click to use it, or drag it to the middle' : '' : why || ''}</small>` : '' : mine && a.when !== 'none' && id !== BY.aid.id ? `<button type="button" class="gold" ${can ? '' : 'disabled'}>${g.players[0].phantom && a.key === 'phantom' ? 'Take the card back' : 'Use'}</button><small>${can ? a.key === 'phantom' ? g.players[0].phantom ? 'Or drag the card into your hand' : 'Or drag a card here' : 'Or drag it to the middle' : why || ''}</small>` : ''}`;
   box.querySelector('button')?.addEventListener('click', () => use(id));
   box.classList.toggle('kept', !!pinned); box.className = `${pinned ? 'kept ' : ''}${rarity(id)}`; box.hidden = false;
@@ -898,15 +898,15 @@ function magShown() {
   for (const mag of mags.values()) { magPlace(mag); mag.e.classList.toggle('off', !!g.emp); }
 }
 /* ---------- Lucky Wheel: the wheel that counts down ---------- */
-/* It lies by whoever has it, with a lit pocket for every turn that is left. When their turn starts it comes to the middle for everyone
-   to see, turns, and the pocket under the pointer goes out. */
+/* It lies by whoever has it, with a lit pocket for every turn they still have to come: the one being played is not counted, so what you
+   read while you wait is what is left. When their turn starts it comes to the middle for everyone to see, turns, and that pocket goes out. */
 const LUCKY = (() => {
   const at = (r, d) => [r * Math.sin(d * Math.PI / 180), -r * Math.cos(d * Math.PI / 180)].map(v => v.toFixed(1)).join(' ');
   return `<svg viewBox="-64 -70 128 136"><defs><linearGradient id="lw-g" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#fff0c0"/><stop offset=".4" stop-color="#d8a044"/><stop offset=".7" stop-color="#8b5a1c"/><stop offset="1" stop-color="#f3cf85"/></linearGradient><radialGradient id="lw-r"><stop offset=".3" stop-color="#ff5b45"/><stop offset="1" stop-color="#8e1410"/></radialGradient></defs><circle r="60" fill="#14100c" stroke="url(#lw-g)" stroke-width="5"/>
   <g class="disc">${[0, 1, 2, 3, 4].map(k => `<g class="pocket"><path d="M${at(24, k * 72 - 36)}L${at(54, k * 72 - 36)}A54 54 0 0 1 ${at(54, k * 72 + 36)}L${at(24, k * 72 + 36)}A24 24 0 0 0 ${at(24, k * 72 - 36)}Z"/><path class="gem" d="M0-47L6-39L0-31L-6-39Z" transform="rotate(${k * 72})"/></g>`).join('')}${Array.from({ length: 10 }, (_, k) => `<circle class="peg" r="2.300" cx="0" cy="-56" transform="rotate(${k * 36})"/>`).join('')}</g>
   <circle r="24" fill="#0d0a08" stroke="url(#lw-g)" stroke-width="3"/><path class="pointer" d="M-8-69H8L0-49Z"/></svg><b></b>`;
 })();
-const wheels = () => [...document.querySelectorAll('.fwheel:not(.shown)')], wheelOf = p => wheels().find(e => +e.dataset.p === p), turnsOf = left => (left === 1 ? 'Last turn' : `${left} turns left`);
+const wheels = () => [...document.querySelectorAll('.fwheel:not(.shown)')], wheelOf = p => wheels().find(e => +e.dataset.p === p), turnsOf = (left, now) => (!left ? 'Last turn' : now ? `${left} more after this` : plural(left, 'turn') + ' left'), toCome = p => 5 - Math.min(5, p.wheel);
 /* As it lies when so many turns are left, without anything moving. */
 function wheelAt(e, left, turn = -(5 - left) * 72 + (left > 4 ? 36 : 72)) {
   e.dataset.left = left; e.querySelector('b').textContent = left; const t = e.querySelector('span'); if (t) t.textContent = turnsOf(left); e.querySelectorAll('.pocket').forEach((q, k) => q.classList.toggle('out', k < 5 - left));
@@ -923,24 +923,24 @@ function wheelPlace(e) {
 function wheelsShown() {
   const g = T.game;
   for (const e of wheels()) if (e.g !== g) e.remove(); else if (!e.busy && !g.players[e.dataset.p].wheel) { e.className = 'fwheel shown'; if (calm.matches) e.remove(); else animate(e, { opacity: [1, 0], scale: [1, .9] }, 260).onfinish = () => e.remove(); }
-  for (const p of g.players) if (p.wheel && p.status === 'active') { const e = wheelOf(p.i) || wheelNew(p.i, 6 - Math.min(5, p.wheel)); wheelPlace(e); e.classList.toggle('off', !!g.emp); }
+  for (const p of g.players) if (p.wheel && p.status === 'active') { const e = wheelOf(p.i) || wheelNew(p.i, toCome(p)); wheelPlace(e); if (!e.busy) e.querySelector('span').textContent = turnsOf(toCome(p), g.turn === p.i); e.classList.toggle('off', !!g.emp); }
 }
 /* To the middle and back. left: the turns that are left now; won: it stops for good. */
 async function wheelTurn(p, left, won) {
   const g = T.game, e = wheelOf(p) || wheelNew(p, Math.min(5, left + 1)), k = pace(), over = won !== undefined; e.busy = true;
   if (calm.matches) { if (!over) wheelAt(e, left); await wait(900 * k); e.busy = false; return; }
-  const m = T.metrics(), h = Math.min(m.H * .4, m.phone ? 230 : 320), r = e.getBoundingClientRect(), x = m.W / 2, y = m.H * .42, was = +e.dataset.left, spin = (over ? 1500 : 1000) * k, far = `translate(${r.left + r.width / 2 - x}px,${r.top + r.height / 2 - y}px) scale(${r.width / h})`;
+  const m = T.metrics(), h = Math.min(m.H * .4, m.phone ? 230 : 320), r = e.getBoundingClientRect(), x = m.W / 2, told = $('say').getBoundingClientRect(), low = told.height && told.top > m.H * .4 ? told.top - h * .41 - 54 : m.H, y = Math.max(h * .67 + 6, Math.min(m.H * .42, low)), was = +e.dataset.left, spin = (over ? 1500 : 1000) * k, far = `translate(${r.left + r.width / 2 - x}px,${r.top + r.height / 2 - y}px) scale(${r.width / h})`;
   const shell = T.effect(`<div class="fwheel shown" style="left:${x}px;top:${y}px;--h:${h}px">${LUCKY}<i></i></div>`, spin + 2600 * k + 400), big_ = shell.firstChild, label = big_.querySelector('i'), disc = big_.querySelector('.disc');
-  wheelAt(big_, was); label.textContent = nameOf(p); e.style.visibility = 'hidden';
+  wheelAt(big_, was); if (over) { big_.querySelector('b').textContent = ''; big_.querySelectorAll('.pocket').forEach(q => q.classList.remove('out')); } label.textContent = nameOf(p); e.style.visibility = 'hidden';
   animate(big_, { transform: [far, 'scale(1.05)', 'none'], offset: [0, .8, 1] }, 340 * k, { easing: 'cubic-bezier(.2,.7,.3,1)' }); await wait(340 * k); if (g !== T.game) return;
   const from = parseFloat(disc.style.transform.slice(7)), to = over ? from - 1080 - 36 : left > 4 ? from - 720 : -(4 - left) * 72 - 720; sfx('ratchet', { n: over ? 22 : 12, d: spin / 1000 });
   disc.animate({ transform: [`rotate(${from}deg)`, `rotate(${to}deg)`] }, { duration: spin, easing: 'cubic-bezier(.15,.55,.25,1)', fill: 'forwards' }); await wait(spin); if (g !== T.game) return;
-  if (over) { big_.classList.add(won ? 'won' : 'lost'); big_.querySelector('b').textContent = won ? '★' : '✕'; big_.querySelectorAll('.pocket').forEach(q => q.classList.toggle('out', !won)); M.flash(x, y, h * 1.6, won ? '#ffd27a' : '#ff3a2c', { a: .7 }); M.sparks(x, y, 40, won ? '#ffd98a' : '#ff5a3d'); }
+  if (over) { big_.classList.add(won ? 'won' : 'lost'); for (const w of [big_, e]) w.querySelector('b').textContent = won ? '★' : '✕'; big_.querySelectorAll('.pocket').forEach(q => q.classList.toggle('out', !won)); M.flash(x, y, h * 1.6, won ? '#ffd27a' : '#ff3a2c', { a: .7 }); M.sparks(x, y, 40, won ? '#ffd98a' : '#ff5a3d'); }
   else {
-    wheelAt(big_, left, to); wheelAt(e, left); label.textContent = `${nameOf(p)}: ${turnsOf(left).toLowerCase()}`; animate(big_.querySelector('b'), { transform: ['scale(1.9)', 'none'] }, 260 * k);
-    if (left < 3) magAlarm(left, big_); else { sfx('unclip'); M.flash(x, y - h * .4, h * .7, '#ffb060', { a: .5 }); }
+    wheelAt(big_, left, to); wheelAt(e, left); label.textContent = `${nameOf(p)}: ${turnsOf(left, true).toLowerCase()}`; animate(big_.querySelector('b'), { transform: ['scale(1.9)', 'none'] }, 260 * k);
+    if (left < 2) magAlarm(left + 1, big_); else { sfx('unclip'); M.flash(x, y - h * .4, h * .7, '#ffb060', { a: .5 }); }
   }
-  await wait((left < 3 ? 950 : 760) * k); if (g !== T.game) return;
+  await wait((left < 2 ? 1250 : 850) * k); if (g !== T.game) return;
   animate(big_, over ? { transform: ['none', 'scale(1.12)'], opacity: [1, 0] } : { transform: ['none', far] }, 280 * k, { easing: 'ease-in' }); await wait(270 * k); shell.remove(); e.style.visibility = ''; e.busy = false;
 }
 /* 1: “4 turns left”, 2: “2 and 7 turns left” */
@@ -955,7 +955,7 @@ function news() {
     for (const q of g.modes) list.push(['gold', EXTRAS[q.id].name + until(q.by) + (q.id === 'surge' && g.surge >= 0 ? `: ${nameOf(g.surge)}` : '')]);
     if (g.digger >= 0 && g.active !== null && g.digging()) list.push(['red', `Gold Digger: ${nameOf(g.digger)}`]);
     for (const p of g.players) if (p.status === 'active') {
-      if (p.wheel && innerWidth >= 760) list.push(['red', `Lucky Wheel: ${nameOf(p.i)}, ${turnsOf(6 - Math.min(5, p.wheel)).toLowerCase()}`]);
+      if (p.wheel && innerWidth >= 760) list.push(['red', `Lucky Wheel: ${nameOf(p.i)}, ${turnsOf(toCome(p), g.turn === p.i).toLowerCase()}`]);
       if (p.safe) list.push(['green', `${nameOf(p.i)} ${verb(p.i, 'are', 'is')} safe`]);
       if (p.extra) list.push(['green', `Another turn for ${whom(p.i)}`]);
     }
@@ -1091,11 +1091,12 @@ const handlers = {
   async loanOver({ p }) { say(`${nameOf(p)} still ${verb(p, 'hold', 'holds')} no cards${T.game.rules.royale ? `, and ${verb(p, 'are', 'is')} out` : ': the loan pays off'}.`); layout(); await flare(p, BY.loan.id); },
   async digger({ p }) { say(`The Gold Digger is with ${whom(p)}.`); layout(); sfx('penalty', { n: 3 }); await flare(p, BY.digger.id); },
   async wheel({ p, round }) {
-    const left = 6 - round; if (!wheelOf(p)) wheelNew(p, Math.min(5, left + 1));
-    say(left > 1 ? `Lucky Wheel: ${left} turns left for ${whom(p)}. ${nameOf(p)} ${verb(p, 'draw', 'draws')} four.` : `Lucky Wheel: the last turn. ${nameOf(p)} must end it with 7 cards or fewer.`);
+    const left = 5 - Math.min(5, round); if (!wheelOf(p)) wheelNew(p, left + 1);
+    say(left ? `Lucky Wheel: ${nameOf(p)} ${verb(p, 'draw', 'draws')} four, and ${verb(p, 'have', 'has')} ${plural(left, 'more turn')} after this one.` : `Lucky Wheel: the last turn. ${nameOf(p)} ${verb(p, 'win', 'wins')} by ending it with 7 cards or fewer.`);
     layout(); if (round === 1) await flare(p, BY.wheel.id); await wheelTurn(p, left); layout();
   },
   async wheelEnd({ p, won }) {
+    say(`Lucky Wheel: ${nameOf(p)} ${verb(p, 'end', 'ends')} the last turn with ${plural(T.game.players[p].hand.length, 'card')}.`);
     if (wheelOf(p)) await wheelTurn(p, 0, won);
     say(won ? `The wheel stops: ${nameOf(p)} ${verb(p, 'win', 'wins')}!` : `The wheel stops: ${nameOf(p)} ${verb(p, 'hold', 'holds')} ${plural(T.game.players[p].hand.length, 'card')}, and only 7 are allowed.`); layout(); await big(won ? 'Jackpot' : `Lucky Wheel: ${T.game.players[p].hand.length} cards, only 7 allowed`, won ? 900 : 2000, won ? 'gold' : 'red'); },
   /* The number of turns comes from the draw pile, for everyone to see. */
