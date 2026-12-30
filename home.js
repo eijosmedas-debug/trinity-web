@@ -340,7 +340,7 @@ function drawTab() {
     ${shelf('Ruby and Sapphire heroes', 'From the Premium Box, or for Vision coins', W.PORTRAITS.map(id => item('photo', id, PHOTOS[plain(id)], photoOpen(id), face(id))).join(''))}
     ${shelf('Ranked borders', 'Earned by climbing the ranks, and yours to keep', RANKS.map(([id, t]) => item('border', id, t, borderOpen(id), face(P.photo, id))).join(''))}
     ${shelf('Banners to choose', picks() > 0 ? 'Choose one now' : next <= 80 ? `One at each of the levels 20, 40, 60 and 80. You are level ${level().n}` : 'All four are yours', CHOICE.map(id => item('banner', id, `${BANNERS[id]}<small>${bannerOpen(id) ? 'Yours' : `Level ${next}`}</small>`, bannerOpen(id), banner(id))).join(''))}
-    ${shelf('Banners to earn', `${Object.keys(FLAGS).filter(bannerOpen).length} of ${Object.keys(FLAGS).length}`, Object.entries(FLAGS).map(([id, [how, of, now]]) => item('banner', id, `${BANNERS[id]}<small>${bannerOpen(id) ? 'Earned' : how + far(now(), of)}</small>`, bannerOpen(id), banner(id))).join(''))}</section>`;
+    ${shelf('Banners to earn', `${Object.keys(FLAGS).filter(bannerOpen).length} of ${Object.keys(FLAGS).length}`, Object.entries(FLAGS).map(([id, [how, of, now]]) => item('banner', id, `${BANNERS[id]}<small>${bannerOpen(id) ? now() >= of ? 'Earned' : 'Yours' : how + far(now(), of)}</small>`, bannerOpen(id), banner(id))).join(''))}</section>`;
 }
 function drawProfile() {
   const l = level();
@@ -1320,12 +1320,13 @@ function gift(id, list) {
   P.codes ||= []; if (P.codes.includes(id)) return ''; P.codes.push(id); const got = [], add = (to, v) => { if (!P[to].includes(v)) P[to].push(v); };
   for (const [k, v] of list) {
     if (k === 'heroes') { P.heroes = true; for (const x of W.PORTRAITS) add('portraits', x); got.push('Every hero portrait'); }
+    else if (k === 'banners') { for (const x of Object.keys(BANNERS)) add('suits', x); P.crowned = true; got.push('Every banner'); }
     else if (k === 'credit') { P.coins += v; got.push(`${num(v)} credits`); } else if (k === 'vision') { P.vision += v; got.push(`${num(v)} Vision coins`); } else if (k === 'pack') { P.stock.pack = (P.stock.pack || 0) + v; got.push(`${v} ${v === 1 ? PACKS.pack : 'packs'}`); }
     else if (k === 'title') { add('titles', v); got.push(`The title ${v}`); } else if (k === 'token') { add('tokens', v); got.push(`${W.TOKENS[v]} turn token`); } else if (k === 'portrait') { add('portraits', v); got.push(photoName(v)); } else if (k === 'effect' && W.EFFECTS[v]) { add('effects', v); got.push(W.EFFECTS[v].name); }
   }
   tell(`Code redeemed: ${got.join(', ')}`); save(); TrinitySound?.play('paid');
-  const all = list.some(x => x[0] === 'heroes');
-  return `<p>${got.map(esc).join('<br>')}</p>${all ? `<div class="gotheroes">${[...Object.keys(PHOTOS).flatMap(h => ['-gold', '-ruby', '-sapphire'].map(e => h + e)), 'efficiency', 'masterwork'].map(x => face(x)).join('')}</div><button class="gold" type="button" data-go="looks">Choose your portrait</button>` : ''}`;
+  const all = list.some(x => x[0] === 'heroes'), flags = list.some(x => x[0] === 'banners');
+  return `<p>${got.map(esc).join('<br>')}</p>${all ? `<div class="gotheroes">${[...Object.keys(PHOTOS).flatMap(h => ['-gold', '-ruby', '-sapphire'].map(e => h + e)), 'efficiency', 'masterwork'].map(x => face(x)).join('')}</div><button class="gold" type="button" data-go="looks">Choose your portrait</button>` : ''}${flags ? `<div class="gotflags">${Object.keys(BANNERS).map(x => `<figure>${banner(x)}<figcaption>${BANNERS[x]}</figcaption></figure>`).join('')}</div>${all ? '' : '<button class="gold" type="button" data-go="looks">Choose your banner</button>'}` : ''}`;
 }
 TrinityAccount.ui = { gift, sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
 $('home').addEventListener('click', press);
