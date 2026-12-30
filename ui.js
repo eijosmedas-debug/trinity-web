@@ -956,7 +956,7 @@ function tip(bad) {
   }
   if (!waiting) { t.textContent = game && game.active !== null && !game.over && me().status === 'active' && game.turn !== 0 ? `${nameOf(game.turn)} is playing.` : ''; return; }
   t.textContent = {
-    race: starts() ? `You start. Play any card, on either pile.${early() ? ' You can draw a card first.' : ''}` : 'Go! Play a card with the same number as either pile.',
+    race: starts() ? `${game.racers().length > 1 ? 'Go! Play any card, on either pile, before the others with First Strike do.' : 'You start. Play any card, on either pile.'}${early() ? ' You can draw a card first.' : ''}` : 'Go! Play a card with the same number as either pile.',
     turn: game.due && fatal() ? `${answers() ? `Play a ${game.strike ? 3 : 7} to send ${game.strike ? 'the discard pile' : 'the penalty'} on` : 'Use an augment'}. ${game.pending && game.rules.arms ? 'Discarding' : 'Taking'} ${plural(owing(), 'card')} would eliminate you.` : game.strike ? `Play a 3 to send it on, or take the discard pile (${owing()}) and then play.` : game.pending ? `${me().hand.some(c => game.canPlay(me(), [c])) ? `Play a 7 to pass on ${game.pending + 2}, or draw` : 'Use an augment, or draw'} ${plural(owing(), 'card')} and then play.` : playableNow().size
       ? innerWidth < 760 ? 'Your turn. Drag a card to the pile, or double-tap it. Equal numbers can go together.' : 'Your turn. Drag a card towards the pile, or double-click it. Pick several with the same number to play them together.' : game.drewThisTurn ? 'Nothing fits. Pass the turn.' : full() ? 'Nothing fits. One more card eliminates you, so pass.' : 'Nothing fits. Draw a card or pass.',
     rest: `${game.loans?.some(l => l.by === 0) ? 'Your hand is laid aside.' : 'You have played.'} ${[game.mayDraw() && !full() && 'Draw a card', game.mayUse(me()) && 'use an augment'].filter(Boolean).join(' or ').replace(/^u/, 'U')}, or end your turn.`,
@@ -3242,7 +3242,8 @@ const on = {
   },
   async starters() { await move(game.piles.map(p => p.cards[0]), { each: 150 }); if (shown) { say('', false); } },
   async countdown() {
-    say(innerWidth < 760 ? 'Get ready. Match the number on a pile.' : 'Get ready. First to play a matching number on either pile starts.', false);
+    const strikers = game.has(game.racers()[0], 'first') ? game.racers() : null, mine = strikers?.some(p => p.i === 0), list = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0];      // several have First Strike: only they race
+    say(strikers ? `${list(strikers.map(p => nameOf(p.i)))} have First Strike. ${mine ? 'The first of you' : 'The first of them'} to play a card starts.` : innerWidth < 760 ? 'Get ready. Match the number on a pile.' : 'Get ready. First to play a matching number on either pile starts.', false);
     for (const n of ['2', '1']) { sfx('count'); await big(n, 850, 'gold', true); await wait(150); }
     shown = starters = true; turnedAt = performance.now();
     layout();

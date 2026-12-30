@@ -20,7 +20,7 @@ const AUGS = [
     ['deadman', 'Dead Mans Hand', 1, 'turn', 'Discard your hand and draw as many new cards.'],
     ['emp', 'EMP Burst', 1, 'any', 'End every augment that is running, and disable all augments until your next turn.'],
     ['escape', 'Escape Artist', 0, 'none', 'Forced to draw? Draw half, rounded down.'],
-    ['first', 'First Strike', 0, 'none', 'You start the game, whatever the countdown says. Your first play can be any number, and you can draw a card before it.'],
+    ['first', 'First Strike', 0, 'none', 'You have priority to start the game. If others have it too, the first of you to play a card starts. Your first play can be any number, and you can draw a card before it.'],
     ['gambit1', 'Gambit', 0, 'none', 'Turns into one random augment.'],
     ['minimal', 'Minimal Hand', 0, 'none', 'Start with 5 cards.'],
     ['mulligan', 'Mulligan', 1, 'turn', 'On your first turn: swap any of your cards for new ones.'],
