@@ -18,6 +18,7 @@ const DEFAULT_RULES = {
   royale: false,             // whoever plays their last card is out, whoever eliminates you gets your cards, and suits do not matter for combinations
   halves: false,             // a 2: you keep half of your own hand, rounded up, and choose what you give away
   finite: false,             // the draw pile is never made up again: when it is empty the final duel starts
+  gladiator: false,          // Colosseum: once the final duel is on, or nothing is left to draw, cards are your life (see standing)
   burn: false,               // two cards from the draw pile are discarded at the start of every turn
   betrayer: false,           // a 0 replaces no cards, and whoever loses their last one to it is eliminated
   reload: false,             // a 2: discard your hand and take somebody else's, and they draw eight
@@ -36,7 +37,7 @@ const MODES = {
   royale: { name: 'Battle Royale', text: 'Never run out: play your last card and you are out. When a player is out or wins, the others fight the final duel: the fewest cards win it, or the last one standing. Unique suit combinations are no longer required: four 6s win, four 0s eliminate, and any two 11s start a duel. Eliminate a player and you take their cards.', rules: { royale: true } },
   domination: { name: 'Domination', text: 'When you swap hands with a 2, you keep half of your own hand, rounded up. You choose which cards to give away, and you take the whole hand of the other player.', rules: { halves: true } },
   arena: { name: 'Arena', text: 'One duel after another. Whoever plays the first cards then duels anyone they like. After three rounds the one with most cards is eliminated, and the winner duels someone new, until one player is left. Empty your hand and you win on the spot: your opponent is out, and the next player picks a duel. There is no final duel.', rules: { arena: true } },
-  colosseum: { name: 'Colosseum', text: 'At the start of every turn the next two cards of the draw pile are discarded. The draw pile is not made up again: when it is empty, everyone goes into the final duel.', rules: { burn: true, finite: true } },
+  colosseum: { name: 'Colosseum', text: 'At the start of every turn the next two cards of the draw pile are discarded, and the pile is not made up again. Until the final duel it plays like the base game. When the pile is empty everyone goes into the final duel, and there cards are your life: whoever has none left is eliminated, whoever took the last one. The last player with cards in hand wins. If more than one is left after three turns each, most cards wins.', rules: { burn: true, finite: true, gladiator: true } },
   betrayer: { name: 'Betrayer', text: 'A 0 no longer gives new cards to players with three cards or fewer. Take the last card of an opponent and they are eliminated.', rules: { betrayer: true } },
   reload: { name: 'Reload', text: 'A 2: discard your hand and take the hand of an opponent, who draws eight new cards. The draw pile is not made up again: when it is empty, everyone goes into the final duel.', rules: { reload: true, finite: true } },
   armsrace: { name: 'Arms Race', text: 'A 7 makes the next player discard two cards instead of drawing them, or answer with a 7 and pass on two more. Whoever has no card left after it is eliminated.', rules: { arms: true } },
@@ -146,6 +147,15 @@ class Game {
   mod(id) { return this.rules.mods.includes(id); }
   /* Nothing left to draw, and nothing will be. */
   dry() { return this.rules.finite && !this.topUp && !this.draw.length; }
+  /* Colosseum, from the final duel on: an empty hand is the end and not the win, nothing is replaced, and most cards are best. Whoever
+     takes somebody's last card, with a 0, two 9s or a last 2, has eliminated them. sands: the final duel has begun. */
+  get standing() { return !!this.rules.gladiator && (!!this.sands || this.dry()); }
+  /* Cards are lives: Battle Royale from the start, Colosseum in the end. */
+  get lives() { return !!this.rules.royale || this.standing; }
+  /* What a 3 picks up. In the Colosseum final only what was discarded since it began: the whole pile would settle it with one card. */
+  get loose() { return this.standing ? Math.max(0, this.discard.length - (this.buried ?? Infinity)) : this.discard.length; }
+  worth(p) { return this.standing ? -this.size(p) : this.size(p); }
+  async fell(t, p) { if (!this.over && this.standing && t !== p && t.status === 'active' && this.empty(t)) await this.eliminate(t, { dry: true, felled: p.i }); }
   prev(i) { this.dir *= -1; const k = this.nextFrom(i); this.dir *= -1; return k; }
   digging() { return this.mod('digger') && this.alive().length > 2 && !(this.duel && !this.duel.final); }
   wander() { if (this.digging() && this.digger >= 0) this.digger = this.prev(this.digger); }
@@ -160,7 +170,7 @@ class Game {
   async roundBegins(p) {
     if (this.rules.burn && this.draw.length) {
       const cards = this.take(Math.min(2, this.draw.length));
-      this.discard.push(...cards);
+      if (this.standing) { this.discard.unshift(...cards); this.buried = (this.buried || 0) + cards.length; } else this.discard.push(...cards);      // these are not for a 3 either
       await this.emit('burn', { p: p.i, cards });
     }
     if (this.mod('leecher') && p.hand.length && !this.dry()) {
@@ -546,6 +556,7 @@ class Game {
 
   async endTurn(p) {
     if (this.over || await this.turnEnds(p)) return;
+    if (this.rules.gladiator && this.dry() && !this.sands && !this.buried) this.buried = this.discard.length;      // the pile ran out in a duel
     if (this.dry() && !this.duel && !this.rules.arena) { await this.emit('ranOut', {}); await this.startFinal(true); if (this.over) return; }
     const d = this.duel;
     if (!d || d.final) return this.moveOn(p);
@@ -564,13 +575,14 @@ class Game {
       if (this.duel !== d) return this.moveOn(p);
     }
     const a = this.players[d.a], b = this.players[d.b];
-    if (this.size(a) === this.size(b)) {
+    if (this.size(a) === this.size(b) && !(d.keep && d.tied)) {      // with cards for a life a second tie goes against the challenger
+      d.tied = true;
       d.turnsLeft = 2 * this.rules.duelRounds;
       this.turn = d.b; this.turnEnded = false;
       return this.tie([b, a]);
     }
     this.duel = null;
-    const loser = this.size(a) > this.size(b) ? a : b;
+    const loser = d.keep ? this.size(a) > this.size(b) ? b : a : this.size(a) > this.size(b) ? a : b;
     this.lastFoe = loser.i;
     this.resume = this.victor = loser === a ? b.i : a.i;
     await this.emit('duelWon', { p: this.resume, loser: this.resume === a.i ? b.i : a.i });
@@ -579,6 +591,7 @@ class Game {
     if (!this.over) return this.moveOn(p);
   }
   async tie(players) {
+    if (this.standing) return this.emit('duelTie', {});
     this.topUp = true;
     await this.emit('duelTie', {});
     await this.drawUp(players);
@@ -648,7 +661,9 @@ class Game {
     if (this.duel && this.duel.final) return this.emit('finalResume', { rounds: this.duel.rounds, duel: false });
     if (this.duel && [this.duel.a, this.duel.b].every(i => this.players[i].status === 'active')) return;      // a player outside a duel left, say to the four 0s: the two fight on, and the final duel comes after that
     this.duel = { final: true, rounds: this.rules.duelRounds, played: new Set(), flipped: false, fresh: turnIsOver || this.turnEnded };
-    await this.emit('finalStart', { rounds: this.rules.duelRounds });
+    this.sands = true;
+    if (this.standing) this.buried = this.discard.length;
+    await this.emit('finalStart', { rounds: this.rules.duelRounds, standing: this.standing });
   }
   /* Whoever ends their turn has one less. When the direction is reversed after more than half of the players had their turn of
      the round, that round is used up: it costs those who were still to come theirs. */
@@ -680,9 +695,9 @@ class Game {
      rounds, from at least three cards each. Whoever holds fewer than they do has finished ahead of them,
      and everyone who holds more is eliminated. With several ties, the one for the best place goes on. */
   async settleFinal() {
-    const left = this.alive().sort((a, b) => this.size(a) - this.size(b)), sizes = left.map(p => this.size(p)), same = sizes.find((n, i) => n === sizes[i + 1]);
-    if (same === undefined) { this.over = true; return; }
-    const tied = left.filter((p, i) => sizes[i] === same), ahead = left.filter((p, i) => sizes[i] < same), behind = left.filter((p, i) => sizes[i] > same).reverse(), cut = ++this.cuts;
+    const left = this.alive().sort((a, b) => this.worth(a) - this.worth(b)), sizes = left.map(p => this.size(p)), same = sizes.find((n, i) => n === sizes[i + 1]);
+    if (same === undefined || this.standing && this.cuts) { this.over = true; return; }      // cards for a life: a second tie is shared
+    const way = this.standing ? -1 : 1, tied = left.filter((p, i) => sizes[i] === same), ahead = left.filter((p, i) => way * sizes[i] < way * same), behind = left.filter((p, i) => way * sizes[i] > way * same).reverse(), cut = ++this.cuts;
     for (const p of behind) p.cut = `${cut}/${this.size(p)}`;        // equal hands among them leave together, and share a place
     for (const p of ahead) p.led = true;
     Object.assign(this.duel, { rounds: this.rules.duelRounds, played: new Set(), left: null, flipped: false, fresh: false });
@@ -693,8 +708,7 @@ class Game {
     this.sorting = false;
     this.checkOver();
     if (this.over) return;
-    this.topUp = true;
-    await this.drawUp(tied);
+    if (!this.standing) { this.topUp = true; await this.drawUp(tied); }
     await this.emit('finalResume', { rounds: this.duel.rounds, duel: true, again: true });
   }
 
@@ -800,7 +814,7 @@ class Game {
         card = t.hand[Math.floor(this.random() * t.hand.length)];
       }
       if (await this.blocks(t, p, 'zero')) { if (this.nofx) break; immune.add(t); continue; }
-      if (this.rules.betrayer) {
+      if (this.rules.betrayer || this.standing) {
         await this.lose(t, card, p);
         if (!t.hand.length && this.empty(t) && t.status === 'active') await this.eliminate(t, { felled: p.i });
         if (this.over || p.status !== 'active') return;
@@ -831,18 +845,19 @@ class Game {
       if (await this.blocks(t, p, 'swap')) { if (this.nofx) return; continue; }
       given.push(t);
       if (this.rules.reload) await this.reload(p, t, count - k - 1, count); else await this.trade(p, t, count - k - 1, count);
+      await this.fell(t, p); if (this.over) return;
       if (p.status !== 'active') return;
     }
   }
   /* Reload: their hand for yours, which is discarded, and eight new cards for them. With an empty draw pile there is nothing to give them, so nothing happens. */
   async reload(p, t, left = 0, total = 1) {
-    if (this.dry()) return this.emit('dry', { p: p.i });
+    if (this.dry() && !this.standing) return this.emit('dry', { p: p.i });
     if (p.hand.length) await this.toDiscard(p, [...p.hand], 'nine');
     const got = t.hand; t.hand = []; p.hand = [...p.hand, ...got];
     this.swapped(p, t, true);
     p.agent.gave?.(t.i, []); t.agent.gave?.(p.i, got);
     await this.emit('swapHands', { p: p.i, target: t.i, left, total, reload: true });
-    await this.drawCards(t, HAND, 'nine');
+    if (!this.dry()) await this.drawCards(t, HAND, 'nine');
     await this.checkLimit(p);
   }
   /* left: how many swaps are still to come. */
@@ -878,7 +893,7 @@ class Game {
       this.strike = { by: p.i };
       return this.emit('strike', { p: p.i, cards: this.discard.length });
     }
-    const cards = this.discard.splice(0);
+    const cards = this.discard.splice(this.discard.length - this.loose);
     p.hand.push(...cards);
     await this.emit('pickup', { p: p.i, cards });
   }
@@ -933,15 +948,17 @@ class Game {
   renewable(p) { return this.alive().filter(x => x !== p); }
   async card9(p, count) {
     const renew = async t => {
-      if (this.dry()) return this.emit('dry', { p: t.i });      // no new hand to be had, so the old one stays
+      if (this.dry() && !this.standing) return this.emit('dry', { p: t.i });      // no new hand to be had, so the old one stays
       await this.toDiscard(t, [...t.hand], 'nine');
-      await this.drawCards(t, HAND, 'nine');
+      if (!this.dry()) await this.drawCards(t, HAND, 'nine');
+      await this.fell(t, p);
     };
     if (count === 1) return renew(p);
     const pairs = Math.floor(count / 2);
     for (let k = 0; k < pairs; k++) {
       const t = await this.pickTarget(p, 'redraw', pairs - k, pairs, this.renewable(p));
       if (t) await renew(t);
+      if (this.over) return;
     }
   }
 
@@ -961,7 +978,7 @@ class Game {
       if (await this.handedOver(p)) return;
       // A pair of 11s inside a duel adds nothing: it starts over, as if p had just begun it. The other one is next, and p gets the last turn.
       const t = this.opponents(p.i)[0], rounds = this.rules.duelRounds;
-      Object.assign(this.duel, { a: p.i, b: t.i, turnsLeft: 2 * rounds + 1, last: p.i, next: null });
+      Object.assign(this.duel, { a: p.i, b: t.i, turnsLeft: 2 * rounds + 1, last: p.i, next: null, keep: this.standing });
       this.turnEnded = true;
       await this.emit('duelExtend', { p: p.i, target: t.i, rounds });
       return;
@@ -972,7 +989,7 @@ class Game {
     // In the final duel its countdown stops here. This turn was the challenger's turn of the round.
     this.paused = this.duel;
     if (this.paused) this.turnUsed(this.paused, p.i);
-    this.duel = { a: p.i, b: t.i, turnsLeft: 2 * this.rules.duelRounds + 1, last: p.i };
+    this.duel = { a: p.i, b: t.i, turnsLeft: 2 * this.rules.duelRounds + 1, last: p.i, keep: this.standing };
     this.turnEnded = true;    // the +1 above is this turn ending; the challenged player starts
     await this.emit('duelStart', { a: p.i, b: t.i });
     await this.duelBegun(p, t);
@@ -1001,14 +1018,14 @@ class Game {
   async settleOut(current, turnIsOver) {
     if (this.rules.royale) for (const p of this.alive()) for (let k = 0; k < 12 && p !== current && this.empty(p) && p.status === 'active' && !this.out.includes(p); k++) await this.drawCards(p, 1, 'refill');      // more than once when it is a 10 that Complaint Letter throws away
     this.out = this.out.filter(p => p.status === 'active' && this.empty(p));
-    const order = [current, ...this.players.filter(p => p !== current)];
+    const order = this.standing ? [...this.players.filter(p => p !== current), current] : [current, ...this.players.filter(p => p !== current)];      // the one who strikes the last blow outlives it
     for (const p of order)
       if (p.status === 'active' && this.empty(p) && !this.out.includes(p) && (p === current || !this.rules.royale)) {
         this.out.push(p);
         if (this.due) await this.emit('outWaiting', { p: p.i });
       }
     if (this.due) return;
-    for (const p of this.out.splice(0)) if (!this.over && p.status === 'active') await (this.rules.royale ? this.eliminate(p, { dry: true }) : this.finish(p, turnIsOver));
+    for (const p of this.out.splice(0)) if (!this.over && p.status === 'active') await (this.rules.royale || this.standing ? this.eliminate(p, { dry: true, ...(this.standing && p !== current && { felled: current.i }) }) : this.finish(p, turnIsOver));
   }
   /* Battle Royale: whoever eliminated a player takes their cards, as many as they may hold. Gives their number, or null. */
   loot(p, cards, felled) {
@@ -1024,7 +1041,7 @@ class Game {
     this.finished.push(p);
     this.dropLock(p);
     const cards = p.hand.splice(0);       // only the four 6s can win with cards in hand
-    if (cards.length) { this.draw.unshift(...cards); this.shuffle(this.draw); }
+    if (cards.length) if (this.standing) this.discard.push(...cards); else { this.draw.unshift(...cards); this.shuffle(this.draw); }
     await this.emit('finish', { p: p.i, place: this.finished.length, last: this.rules.royale && !this.alive().length });
     const d = this.duel;
     if (d && (d.a === p.i || d.b === p.i)) {          // the other duellist is out as well
@@ -1045,7 +1062,8 @@ class Game {
     this.dropLock(p);
     this.out = this.out.filter(x => x !== p);
     const all = p.hand.splice(0), cards = [...all], loot = this.loot(p, cards, felled);
-    if (burst) this.draw.unshift(...this.shuffle([...cards]));      // to the bottom of the draw pile
+    if (this.standing) this.discard.push(...cards);
+    else if (burst) this.draw.unshift(...this.shuffle([...cards]));      // to the bottom of the draw pile
     else { this.draw.push(...cards); this.shuffle(this.draw); }
     await this.emit('eliminate', { p: p.i, cards: all, zeros, burst, dry, by, felled: p.felled, loot });
     await this.startFinal(true);
@@ -1059,6 +1077,7 @@ class Game {
     const alive = this.alive(), royale = this.rules.royale, d = this.duel, few = p => alive.filter(x => x !== p).length - (d && !d.final && (d.a === p.i || d.b === p.i) ? 1 : 0) <= 1;      // a duellist who leaves takes the other along
     if (type === 'eliminate') return alive.length <= 1;
     if (type === 'finish') return few(this.players[data.p]);
+    if (this.standing) return false;      // seen soon enough
     if (type === 'draw' || type === 'pickup') return !royale && !this.due && this.sure(type) && this.out.some(p => p.status === 'active' && !p.hand.length && few(p));      // out on a chain, and nobody sent it back
     if (!['play', 'pass', 'endTurn'].includes(type)) return false;
     const p = this.players[data.p], n = type === 'play' ? data.cards[0].n : -1, count = data.count || 0, act = n >= 0 && !data.quiet, four = act && this.turnSuits[n]?.size >= this.quad(p);
@@ -1091,13 +1110,13 @@ class Game {
   /* Finishers first, then hand size, then the eliminated (last one out ranks highest).
      Equal hands share a place. */
   rank() {
-    const left = this.alive().sort((a, b) => this.size(a) - this.size(b));
+    const left = this.alive().sort((a, b) => this.worth(a) - this.worth(b));
     const list = [...this.finished, ...left, ...[...this.eliminated].reverse()];
     this.ranking = [];
     list.forEach((p, i) => {
       const prev = list[i - 1];
       const tie = prev && (p.status === 'active' && prev.status === 'active' && this.size(prev) === this.size(p) || p.status === 'eliminated' && !!p.cut && p.cut === prev.cut);
-      this.ranking.push({ p: p.i, name: p.name, status: p.status, cards: this.rules.royale && p.status === 'finished' ? p.held || 0 : this.size(p), led: p.status === 'finished' && !!p.led, place: tie ? this.ranking[i - 1].place : i + 1 });
+      this.ranking.push({ p: p.i, name: p.name, status: p.status, cards: this.rules.royale && p.status === 'finished' ? p.held || 0 : this.size(p), led: p.status === 'finished' && !!p.led, stood: this.standing, place: tie ? this.ranking[i - 1].place : i + 1 });
     });
   }
 }

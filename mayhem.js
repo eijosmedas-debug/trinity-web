@@ -93,7 +93,7 @@ const EXTRAS = {
   random: { name: 'All Random Mayhem', text: 'Everyone gets new random augments, as many as they had.' },
   banking: { name: 'Banking War', text: 'Everyone has 4 cards aside. A 1 can swap them for your hand, two 1s replace them all.' },
   domination: { name: 'Domination', text: 'When you swap hands, you keep half of the hand you give away, and choose which.' },
-  colosseum: { name: 'Colosseum', text: 'Two cards from the draw pile are discarded at the start of every turn. When it is empty, the final duel starts.' },
+  colosseum: { name: 'Colosseum', text: 'Two cards from the draw pile are discarded at the start of every turn. When it is empty, the final duel starts. There, whoever has no cards left is eliminated, and the last one with cards wins.' },
   betrayer: { name: 'Betrayer', text: 'A 0 replaces no cards. Take an opponent\u2019s last card and they are eliminated.' },
   reload: { name: 'Reload', text: 'A 2: discard your hand, take an opponent\u2019s, and they draw eight. When the draw pile is empty, the final duel starts.' },
   armsrace: { name: 'Arms Race', text: 'A 7 makes the next player discard two cards. Whoever has none left is eliminated.' },
@@ -328,7 +328,7 @@ class Mayhem extends Game {
     if (!l || p.status !== 'active') return;
     if (l.at !== p.i || p.hand.length) { await this.repay(l); return this.over || this.settleOut(p, false); }
     await this.emit('loanOver', { p: p.i, cards: [...l.cards] });
-    if (this.rules.royale) await this.eliminate(p, { dry: true }); else await this.finish(p, false);
+    if (this.rules.royale || this.standing) await this.eliminate(p, { dry: true }); else await this.finish(p, false);
   }
   async repay(l) {
     const x = this.players[l.at];
@@ -568,13 +568,13 @@ class Mayhem extends Game {
     const pairs = Math.floor(count / 2);
     for (let k = 0; k < pairs; k++) {
       const t = await this.pickTarget(p, 'redraw', pairs - k, pairs, this.renewable(p));
-      if (t) await this.renew(t, p);
-      if (this.nofx) break;
+      if (t) { await this.renew(t, p); await this.fell(t, p); }
+      if (this.nofx || this.over) break;
     }
   }
   /* A new hand by a 9 from player p. Interest: the old one stays (for yourself you may choose). */
   async renew(t, p) {
-    if (this.dry()) return this.emit('dry', { p: t.i });
+    if (this.dry() && (!this.standing || t.status !== 'active')) return this.emit('dry', { p: t.i });
     const own = t === p;
     if (!own && t.status === 'active' && await this.blocks(t, p, 'redraw')) return;
     if (t.status !== 'active') await this.revive(t, p);
@@ -591,6 +591,7 @@ class Mayhem extends Game {
       this.discard.push(card); n = card.n;
       await this.emit('turned', { p: t.i, card, half: quick && n > 1 ? Math.ceil(n / 2) : 0 });
     }
+    if (this.dry()) return;      // Colosseum: nothing comes in its place
     if (!quick) { if (n) await this.drawCards(t, n, 'nine'); return; }
     // Quick Draw: half of the cards now (the bigger half), another play, and then the rest. With Lottery Winner that is half of the number on
     // its card, otherwise of eight. Cards still to come from a 9 before this one are drawn now.
@@ -610,7 +611,7 @@ class Mayhem extends Game {
     // Back at the table: the final duel is called off, and the game goes on as normal. The next player who leaves starts a new one.
     const stop = !!(this.duel?.final || this.paused);
     if (this.duel?.final) this.duel = null;
-    this.paused = null;
+    this.paused = null; this.sands = false;
     this.past = new Set([...this.finished, ...this.eliminated].map(x => x.i));
     await this.emit('revive', { p: t.i, by: p.i, stop, own });
   }
@@ -703,7 +704,7 @@ class Mayhem extends Game {
     this.dropLock(p);
     this.out = this.out.filter(x => x !== p);
     const all = p.hand.splice(0), cards = [...all], loot = this.loot(p, cards, o.felled);
-    if (o.burst) this.draw.unshift(...this.shuffle([...cards])); else { this.draw.push(...cards); this.shuffle(this.draw); }
+    if (this.standing) this.discard.push(...cards); else if (o.burst) this.draw.unshift(...this.shuffle([...cards])); else { this.draw.push(...cards); this.shuffle(this.draw); }
     await this.emit('eliminate', { p: p.i, cards: all, zeros: !!o.zeros, burst: !!o.burst, dry: !!o.dry, by: o.by, felled: p.felled, loot });
     await this.conquer(w);
     await this.startFinal(true);

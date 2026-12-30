@@ -1129,14 +1129,14 @@ const handlers = {
   async give({ from, to, cards, why }) { if (dealing && from === 0) return given(to, cards[0]); say(`${nameOf(to)} ${verb(to, 'get', 'gets')} ${plural(cards.length, 'card')} from ${whom(from)}.`); await move(cards, { each: 60 }); },
   async exchange({ p, target, cards }) { say(`${nameOf(p)} ${verb(p, 'swap', 'swaps')} a card with ${whom(target)}.`); T.zeroing = false; if (p === 0) T.newest = new Set([cards[1].id]); if (target === 0) T.newest = new Set([cards[0].id]); await move(cards, { each: 120 }); },
   async aside({ what, p, by, n }) {
-    if (what === 'loan' && T.game.rules.royale) { say(`${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'are', 'is')} out if it stays that way.`); sfx('cards', { n: 3 }); layout(); return wait(900 * pace()); }
+    if (what === 'loan' && T.game.lives) { say(`${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'are', 'is')} out if it stays that way.`); sfx('cards', { n: 3 }); layout(); return wait(900 * pace()); }
     say({ reserve: `${nameOf(p)} ${verb(p, 'put', 'puts')} down ${plural(n || 0, 'card')}.`, reserveBack: `${nameOf(p)} ${verb(p, 'switch', 'switches')} back to the hand ${verb(p, 'you', 'they')} put down.`, bank: 'Everyone has four cards aside.', swap: `${nameOf(p)} ${verb(p, 'take', 'takes')} the cards aside.`, loan: `${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'win', 'wins')} if it stays that way.`, loanIn: `${nameOf(p)} ${verb(p, 'get', 'gets')} ${by === p ? verb(p, 'your', 'their') + ' ' : 'the '}${plural(n || 0, 'card')} from the loan back.`, phantom: `${nameOf(p)} ${verb(p, 'lay', 'lays')} a card face down.`, phantomBack: `${nameOf(p)} ${verb(p, 'take', 'takes')} the card back.` }[what]);
     if (what === 'loanIn') await flare(p, BY.loan.id);
     sfx('cards', { n: 2 });
     if (p === 0) { aimed = null; T.landed(); }
     layout(); await wait(600 * pace());
   },
-  async loanOver({ p }) { say(`${nameOf(p)} still ${verb(p, 'hold', 'holds')} no cards${T.game.rules.royale ? `, and ${verb(p, 'are', 'is')} out` : ': the loan pays off'}.`); layout(); await flare(p, BY.loan.id); },
+  async loanOver({ p }) { say(`${nameOf(p)} still ${verb(p, 'hold', 'holds')} no cards${T.game.lives ? `, and ${verb(p, 'are', 'is')} out` : ': the loan pays off'}.`); layout(); await flare(p, BY.loan.id); },
   async digger({ p }) { say(`The Gold Digger is with ${whom(p)}.`); layout(); sfx('penalty', { n: 3 }); await present('art/mod-digger.webp', p, '#ffcf5a', 420); },
   async wheel({ p, round }) {
     const left = 5 - Math.min(5, round); if (!wheelOf(p)) wheelNew(p, left + 1);

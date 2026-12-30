@@ -965,6 +965,46 @@ const TRACKS = {      // how loud, and how many ms to fade in and out
   final: { file: 'music/riven.mp3', under: .95, rise: 900, fall: 900, from: 1.9, end: 470 },
   victory: { file: 'music/victory.mp3', under: .5, rise: 260, fall: 1400, fresh: true, from: 1, end: 96.4 },
 };
+/* The music of the table: one of these, drawn at the start of every game, and it repeats until that game is over. */
+const TABLE = [
+  TRACKS.table,
+];
+/* A match of the tournament has music of its own. cross: seconds in which the end of the track runs into its beginning. soft: how much of
+   that the beginning takes to come up; without it, it starts at full strength. */
+const CUP = {
+};
+/* From the playoffs on, with 8 players left or fewer, the stakes are high. */
+const LATE = {
+};
+const BASE = { duel: TRACKS.duel, final: TRACKS.final };
+/* The tracks of a new game. cup: 'cup' for a match of the tournament, 'late' for one of the last rounds. */
+function deal(cup = false) {
+  const list = TABLE.filter(t => !t.gone), own = k => (cup === 'late' ? [LATE[k], CUP[k]] : cup ? [CUP[k]] : []).find(t => t && !t.gone), was = TRACKS[tune], next = { table: own('table') || list[Math.floor(Math.random() * list.length)] || TRACKS.table, duel: own('duel') || BASE.duel, final: own('final') || BASE.final };
+  for (const k in next) if (TRACKS[k] !== next[k]) { const old = TRACKS[k]; hold(old); old.swell = 0; TRACKS[k] = next[k]; }
+  TRACKS.table.top = true; TRACKS.final.top ||= !!cup;
+  if (tune === 'table' || was && TRACKS[tune] !== was) { const now = tune; tune = null; music(now); }      // a new game straight after another
+}
+/* A track that is not there: another one takes its place, or silence. */
+function missing(t) {
+  hold(t); t.el = t.twin = null; t.gone = true;
+  const k = Object.keys(TRACKS).find(x => TRACKS[x] === t); if (!k) return;
+  const next = k === 'table' ? TABLE.find(x => !x.gone) : BASE[k]; if (!next || next.gone) return;
+  TRACKS[k] = next; next.top = true;
+  if (tune) ready(next);
+  if (tune === k) { tune = null; music(k); }
+}
+const hold = t => { t.el?.pause(); t.twin?.pause(); };
+/* The track runs into itself: a second player starts it from the top while the first one goes silent. */
+function cross(t, e) {
+  if (t.el !== e || e.paused || t.next) return;
+  const left = e.duration - e.currentTime - t.cross; if (!(left < .7)) return;
+  t.next = setTimeout(() => {
+    t.next = 0; if (t.el !== e || e.paused) return;
+    const b = t.twin || player(t), began = performance.now(), ms = t.cross * 1000; b.currentTime = 0; t.twin = e; t.el = b; t.in = t.soft ? 0 : 1; t.out = 1; mix();
+    b.play().catch(() => { if (t.el === b) { t.el = e; t.twin = b; t.in = 1; mix(); } });      // not allowed: the first one repeats by itself
+    const run = setInterval(() => { const q = Math.min(1, (performance.now() - began) / ms); if (t.el === b) { t.in = t.soft ? Math.sin(q * Math.PI / 2) : 1; t.out = Math.cos(q * Math.PI / 2); } if (q >= 1 || t.el !== b) { clearInterval(run); if (t.el === b) e.pause(); } mix(); }, 25);
+  }, Math.max(0, left * 1000));
+}
 /* The end of a duel: the shot falls on its first great blow, `hit` seconds in. It is an effect, so it follows that volume. */
 const STING = { file: 'music/winters-wrath.mp3', hit: 1.35, under: .8, back: 1.3 };      // back: the music returns this long after the blow
 let tune = null, fading = 0, due = 0;
@@ -985,14 +1025,19 @@ function finale({ next = () => null, lead = STING.hit * 1000 } = {}) {
   clearTimeout(due); due = setTimeout(back, (hit + STING.back) * 1000);
   return { hit: hit * 1000, left: () => (e.paused || e.currentTime <= from ? hit * 1000 - (performance.now() - t0) : (STING.hit - e.currentTime) * 1000) };
 }
-function mix() { for (const t of Object.values(TRACKS)) if (t.el) { t.el.volume = clamp(level(tunes) * t.under * t.swell * (t.dip ?? 1), 0, 1); t.el.muted = muted || !tunes; } if (STING.el) { STING.el.volume = clamp(level() * STING.under, 0, 1); STING.el.muted = muted || !volume; } }
+function mix() { for (const t of Object.values(TRACKS)) if (t.el) { const v = level(tunes) * t.under * t.swell * (t.dip ?? 1); t.el.volume = clamp(v * (t.in ?? 1), 0, 1); t.el.muted = muted || !tunes; if (t.twin) { t.twin.volume = clamp(v * (t.out ?? 0), 0, 1); t.twin.muted = t.el.muted; } } if (STING.el) { STING.el.volume = clamp(level() * STING.under, 0, 1); STING.el.muted = muted || !volume; } }
 function ready(t) {
   if (t.el || t.gone) return;
-  t.el = new Audio(t.file); t.el.loop = true; t.el.preload = 'auto'; t.swell = 0;
-  t.el.addEventListener('playing', fade);      // the browser may hold the music back until the first click: it fades in from there
+  t.el = player(t); t.swell = 0;
   if (t.skip) t.el.addEventListener('timeupdate', () => { if (t.el?.duration - t.el?.currentTime < t.skip) t.el.currentTime = .5; });
   if (t.end) t.el.addEventListener('timeupdate', () => { if (!t.turning && t.el?.currentTime > t.end - 1.6) startOver(t); });
-  t.el.addEventListener('error', () => { t.el = null; t.gone = true; });      // no such file: silence
+}
+function player(t) {
+  const e = new Audio(t.file); e.loop = true; e.preload = 'auto';
+  e.addEventListener('playing', fade);      // the browser may hold the music back until the first click: it fades in from there
+  if (t.cross) e.addEventListener('timeupdate', () => cross(t, e));
+  e.addEventListener('error', () => missing(t));
+  return e;
 }
 function startOver(t) {
   t.turning = setInterval(() => {
@@ -1013,7 +1058,7 @@ function music(name) {
   if ((!tune || tune === 'lobby') && name && name !== 'lobby' && TRACKS.table.el) TRACKS.table.el.currentTime = 0;
   tune = name;
   const t = TRACKS[name];
-  if (t?.el && (t.fresh || t.top)) { t.el.currentTime = t.from || 0; t.swell = 0; t.top = false; }
+  if (t?.el && (t.fresh || t.top)) { t.twin?.pause(); t.in = 1; t.el.currentTime = t.from || 0; t.swell = 0; t.top = false; }
   mix(); resume(); fade();
 }
 function fade() {
@@ -1026,14 +1071,14 @@ function fade() {
       const goal = k === tune ? 1 : 0;
       if (goal && t.el.paused) continue;
       t.swell = goal ? Math.min(1, t.swell + d / t.rise) : Math.max(0, t.swell - d / (tune === 'rest' ? 1900 : tune === 'victory' ? 700 : tune === 'final' && k === 'table' ? 1600 : t.fall));
-      if (t.swell !== goal) busy = true; else if (!goal) t.el.pause();
+      if (t.swell !== goal) busy = true; else if (!goal) hold(t);
     }
     mix();
     if (!busy) clearInterval(fading);
   }, 30);
 }
 for (const e of ['pointerup', 'keydown']) addEventListener(e, resume, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) Object.values(TRACKS).forEach(t => t.el?.pause()); else resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) Object.values(TRACKS).forEach(hold); else resume(); });
 const heard = [];
 window.TrinitySound = {
   play(name, o = {}, delay = 0) {
@@ -1047,7 +1092,7 @@ window.TrinitySound = {
   },
   /* Another tune takes over for a while: the music steps back. */
   duck(ms) { const t = TRACKS[tune]; if (!t || t.turning) return; clearTimeout(t.ducked); t.dip = .06; mix(); t.ducked = setTimeout(() => { t.dip = 1; mix(); }, ms); },
-  music, finale, rewind, sting: STING, get falling() { return tune === 'rest' && !!due; }, get tune() { return tune; }, tracks: TRACKS,
+  music, deal, finale, rewind, sting: STING, get falling() { return tune === 'rest' && !!due; }, get tune() { return tune; }, tracks: TRACKS,
   /* Everything still sounding or planned fades away: the game it belonged to is gone. */
   hush(ms = 250) {
     STING.el?.pause(); clearTimeout(due); due = 0;

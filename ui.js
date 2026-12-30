@@ -37,7 +37,7 @@ const HELP = [
 ];
 /* Airstrike changes the 3. */
 const striking = () => !!(game || Trinity.MODES[TrinityHome.mode]).rules.strike;
-const ruled = () => (game || Trinity.MODES[TrinityHome.mode]).rules, royal = () => !!ruled().royale, halves = () => !!(game?.halving ? game.halving() : ruled().halves);
+const ruled = () => (game || Trinity.MODES[TrinityHome.mode]).rules, royal = () => !!ruled().royale, standing = () => !!game?.standing, lives = () => royal() || standing(), halves = () => !!(game?.halving ? game.halving() : ruled().halves);
 /* What the cards do differently in Battle Royale and Domination. */
 const helpText = n => (twist(n) && !(n === 2 && halves()) ? twist(n).help : n === 3 && striking() ? 'The next player takes the whole discard pile, or answers with a 3 and sends it on.'
   : n === 2 && halves() ? 'Swap hands with an enemy, once for each 2 played. You take their whole hand, keep half of yours (rounded up), and choose the cards you give away.'
@@ -51,7 +51,15 @@ const TWIST = {
 };
 const twist = n => { const r = ruled(); return Object.keys(TWIST).map(k => (r[k] && TWIST[k].n === n ? TWIST[k] : null)).find(Boolean); };
 const AFRESH = 'The duel starts over: 3 turns each, and you get the last one';
-const caption = n => (twist(n) && !(n === 2 && halves()) ? twist(n).cap : n === 3 && striking() ? 'Next takes discard pile' : n === 2 && halves() ? 'Swap, keep half of yours' : n === 11 && game?.has(game.players[0], 'stakes') ? 'Pair of 11s: lowest card is out' : n === 11 && royal() ? 'Any pair: duel' : n === 8 && game?.single ? (game.opponents(0).some(p => game.unskippable(p)) ? 'No new turn' : 'New turn for you') : CAPTION[n]);
+/* The final duel of the Colosseum: nothing is replaced, and no cards is the end. */
+const ARENA_TIP = {
+  0: k => `Discard ${k === 1 ? '1 card' : `${k} cards`} from enemies. No new cards for it: a last card eliminates`,
+  2: k => (k === 1 ? 'Swap hands with an enemy. Whoever is left without cards is eliminated' : `Swap hands ${k} times. Whoever is left without cards is eliminated`),
+  3: () => (game.loose ? `Take the ${plural(game.loose, 'card')} discarded since the final duel began` : 'Nothing was discarded since the final duel began'),
+  9: k => (game.dry() ? k === 1 ? 'Discard your hand. There is nothing to draw, so you are out' : `${k < 4 ? 'An enemy discards their hand' : `${Math.floor(k / 2)} hands are discarded`} and cannot draw: eliminated` : null),
+};
+const arenaTip = (n, k) => (standing() && ARENA_TIP[n] ? ARENA_TIP[n](k) : null);
+const caption = n => (standing() && n === 9 && game.dry() ? 'Discard hand, draw nothing' : standing() && n === 3 && !striking() ? 'Take new discards' : twist(n) && !(n === 2 && halves()) ? twist(n).cap : n === 3 && striking() ? 'Next takes discard pile' : n === 2 && halves() ? 'Swap, keep half of yours' : n === 11 && game?.has(game.players[0], 'stakes') ? 'Pair of 11s: lowest card is out' : n === 11 && royal() ? 'Any pair: duel' : n === 8 && game?.single ? (game.opponents(0).some(p => game.unskippable(p)) ? 'No new turn' : 'New turn for you') : CAPTION[n]);
 const owing = () => (act ? act.owes : game.strike ? game.discard.length : game.penalty(game.players[owes ?? 0]));      // cards on their way to whoever has to answer
 /* Where `k` 8s take the turn: round among the others, never counting on yourself. */
 function skips(k) {
@@ -69,6 +77,7 @@ function effectText(n, k, quad) {
   if (royal() && n === 0 && quad) return 'Four 0s: eliminate a player and take their cards!';
   if (royal() && n === 6 && quad) return 'Four 6s: you win!';
   if (royal() && n === 11 && k > 1) return game.duel && !game.duel.final ? AFRESH : 'Duel an enemy. The winner takes the cards';
+  if (!quad && !(n === 3 && striking()) && arenaTip(n, k)) return arenaTip(n, k);
   if (twist(n) && !quad && !(n === 2 && halves())) return twist(n).tip(k);
   if (halves() && n === 2) return (k === 1 ? 'Swap hands with an enemy' : `Swap hands ${k} times`) + ', and keep half of your own';
   if (n === 11 && k > 1 && game.duel && !game.duel.final) return `If two share a suit: ${AFRESH[0].toLowerCase()}${AFRESH.slice(1)}`;
@@ -406,7 +415,7 @@ function layout() {
     e.className = 'card' + (up ? '' : ' down') + (cls ? ' ' + cls : '');
     const own = cls.includes('mine') || cls.includes('pickable');
     e.tabIndex = own ? 0 : -1;
-    if (up && c.n === 8) e.querySelector(':scope > span').textContent = caption(8);      // other words in a duel
+    if (up && [3, 8, 9].includes(c.n)) e.querySelector(':scope > span').textContent = caption(c.n);      // other words in a duel
     e.setAttribute('aria-label', up ? `${Trinity.isWild(c) ? 'Wild' : SUIT_NAME[c.s]} ${c.n}, ${caption(c.n)}` : 'Face-down card');
     if (own) e.removeAttribute('aria-hidden'); else e.setAttribute('aria-hidden', 'true');
   };
@@ -1067,10 +1076,10 @@ function lastStand(cards) {
   const n = cards[0].n, left = me().hand.length - cards.length, key = cards.map(c => c.id).sort().join() + game.moves;
   // Your last 2s, with only one player to swap with: there and straight back leaves you with nothing.
   const back = n === 2 && (cards.length + (waiting.kind === 'more' ? holding?.cards.length || 0 : 0)) % 2 === 0 && game.opponents(0).length === 1;
-  if (!royal() || left > (n === 5 ? cards.length + (waiting.kind === 'more' ? waiting.count : 0) : 0) || [6, 9].includes(n) || n === 2 && !back || n === 3 && game.discard.length && !game.rules.strike || n === 0 && game.suitsWith(0, cards).size >= game.quad(me()) || !game.canPlay(me(), cards) || warned === key) return false;
+  if (!lives() || standing() && game.opponents(0).length === 1 && (n === 0 && game.opponents(0)[0].hand.length <= cards.length || n === 9 && cards.length > 1 && game.dry()) || left > (n === 5 ? cards.length + (waiting.kind === 'more' ? waiting.count : 0) : 0) || (standing() && game.dry() ? n === 6 && game.suitsWith(6, cards).size >= game.quad(me()) : [6, 9].includes(n)) || n === 2 && !back || n === 3 && game.loose && !game.rules.strike || n === 0 && game.suitsWith(0, cards).size >= game.quad(me()) || !game.canPlay(me(), cards) || warned === key) return false;
   warned = key; sfx('no'); return true;
 }
-const lastTip = (cards, again) => (cards[0].n === 2 ? `These swap your hands and swap them straight back, so you end up with no cards and are out. ${again} them again if you mean it.` : `That empties your hand, and in Battle Royale you are out without cards. ${again} ${cards.length > 1 ? 'them' : 'it'} again if you mean it.`);
+const lastTip = (cards, again) => (cards[0].n === 2 ? `These swap your hands and swap them straight back, so you end up with no cards and are out. ${again} them again if you mean it.` : `That empties your hand, and ${royal() ? 'in Battle Royale' : 'now'} you are out without cards. ${again} ${cards.length > 1 ? 'them' : 'it'} again if you mean it.`);
 function tryPlay(pileIndex) {
   const cards = sel.map(id => me().hand.find(c => c.id === id)).filter(Boolean);
   if (!waiting || !cards.length) return;
@@ -1116,7 +1125,7 @@ $('pick-tags').addEventListener('click', e => {
 /* The question while the hands lie in the middle: how many cards you give away for one of them. */
 function swapAsk({ left, total, options }, held = 0) {
   swapping = [...new Set([...options, ...game.opponents(0).filter(p => p.hand.length)])].map(p => p.i); handWhy = 'swap';
-  const n = me().hand.length - held, bare = left === 1 && !halves() && !royal() && options.find(p => game.empty(p));      // taking an empty hand back is the win
+  const n = me().hand.length - held, bare = left === 1 && !halves() && !lives() && options.find(p => game.empty(p));      // taking an empty hand back is the win
   choices((bare ? `Swap with ${bare.name} again to win, or click another hand` : halves() && n > 1 ? `Click the hand you want. You keep ${Math.ceil(n / 2)} of your ${n} cards and choose the ${Math.floor(n / 2)} you give` : n ? `Click a hand to swap your ${plural(n, 'card')} for it` : 'You have no cards left. Click the hand you take'), []);
   tally.show('swap', total - left + 1, total);
   $('ask').classList.add('lean');
@@ -1530,7 +1539,7 @@ function colourWheel(text) {
   if (!calm.matches) animate($('ask-options'), { opacity: [0, 1, 1], scale: [0.5, 1.06, 1] }, 280 * Math.max(0.6, speed));
 }
 const wheelText = locks => (locks ? 'Choose the colour to lock' : 'Choose a colour');
-const targetText = ({ reason, left, total }) => ({ discard: 'Who loses a card?', eliminate: 'Who do you eliminate?', swap: 'Swap hands with who?', duel: 'Who do you duel?', redraw: 'Who gets a new hand of 8?', ...MX.REASON })[reason];
+const targetText = ({ reason, left, total }) => ({ discard: 'Who loses a card?', eliminate: 'Who do you eliminate?', swap: 'Swap hands with who?', duel: 'Who do you duel?', redraw: standing() && game.dry() ? 'Who loses their whole hand?' : 'Who gets a new hand of 8?', ...MX.REASON })[reason];
 const targetList = options => { const d = game.duel, foe = d && !d.final && options.length > 1 ? game.opponents(0)[0] : null; return options.map(o => ({ value: o, label: `${o.i ? o.name : 'Myself'} (${o.status === 'active' ? plural(o.hand.length, 'card') + (o === foe ? ', in the duel' : '') : 'bring back'})` })); };
 /* The answer given before the cards were shown, if it still holds. */
 function picked(kind, ok) { const v = picks?.kind === kind && ok(picks.value) ? picks.value : null; picks = null; return v; }
@@ -3400,7 +3409,7 @@ const on = {
   },
   /* Colosseum: two cards off the draw pile, at the start of every turn. */
   async burn({ cards }) { say(`Colosseum: ${plural(cards.length, 'card')} from the draw pile ${cards.length > 1 ? 'are' : 'is'} discarded.`); settleStack(); await move(cards, { each: 90, hold: 320 }); },
-  async ranOut() { sfx('tie'); say('The draw pile is empty. Everyone goes into the final duel.'); layout(); await wait(1200 * speed); },
+  async ranOut() { sfx('tie'); say('The draw pile is empty. Everyone goes into the final duel, and the cards in your hand are your life.'); layout(); await wait(1200 * speed); },
   async dry({ p }) { say(`The draw pile is empty, so there is no new hand for ${p === 0 ? 'you' : nameOf(p)}.`); layout(); await wait(800 * speed); },
   async lootPile() { say('Loot: 8 cards go to the discard pile.'); await move(game.discard, { each: 60 }); },
   async overpaid({ p, n }) { say(`${nameOf(p)} ${verb(p, 'have', 'has')} to discard ${n}, and ${verb(p, 'have', 'has')} no card left after it.`); layout(); await wait(1000 * speed); },
@@ -3457,7 +3466,7 @@ const on = {
     crowned = true;
     await exodia(p);
   },
-  async outWaiting({ p }) { if (royal()) { say(`${nameOf(p)} ${verb(p, 'have', 'has')} no cards left, and ${verb(p, 'are', 'is')} out unless the 7s come back around.`); return wait(900 * speed); } say(`${nameOf(p)} ${verb(p, 'are', 'is')} out of cards, unless the ${game.strike ? 3 : 7}s come back around.`); await wait(900 * speed); },
+  async outWaiting({ p }) { if (lives()) { say(`${nameOf(p)} ${verb(p, 'have', 'has')} no cards left, and ${verb(p, 'are', 'is')} out unless the 7s come back around.`); return wait(900 * speed); } say(`${nameOf(p)} ${verb(p, 'are', 'is')} out of cards, unless the ${game.strike ? 3 : 7}s come back around.`); await wait(900 * speed); },
   async duelStart({ a, b }) {
     say(`${nameOf(a)} ${verb(a, 'challenge', 'challenges')} ${b === 0 ? 'you' : nameOf(b)} to a duel. ${nameOf(b)} ${verb(b, 'start', 'starts')}, with ${plural(game.turnsLeft(b), 'turn')} each.${game.paused ? ` The final duel waits with ${plural(game.paused.rounds, 'round')} left.` : ''}`);
     layout();
@@ -3519,7 +3528,7 @@ const on = {
     if (calm.matches) { layout(); shotDown = null; if (duelled) TrinitySound?.music?.(afterShot(game) || 'rest'); else await cut(); } else if (duelled) { const d = shotDown; shotDown = null; await dissolve(p, cards, d.wheel ? cut : () => null, d); } else if (burst) await blowUp(p, cards, cut); else await (zeros ? verdict(p, cards, cut, felled) : dissolve(p, cards, cut));
   },
   async finish({ p, place, last }) { game.lastOne = !!last; say(last ? `${nameOf(p)} ${verb(p, 'are', 'is')} the last one standing.` : `${nameOf(p)} ${verb(p, 'finish', 'finishes')} ${ordinal(place)}.`); layout(); if (p === 0 && place === 1) torch(crowned ? 0 : 3400); if (crowned) { crowned = false; crownSong(game); if (place === 1) game.champion = p; return layout(); } if (place === 1) return triumph(p); sfx('place', { won: true }); await big(p === 0 && place === 1 ? 'You win!' : `${nameOf(p)}: ${ordinal(place)}`, 1300); },
-  async finalStart({ rounds }) { say(`Final duel: everyone still in has ${rounds} turns. Fewest cards wins it.`); sfx('final'); layout(); magazine(true); crumble(); quake(9, 600); await big('Final duel', 1300, 'red'); },
+  async finalStart({ rounds, standing: last }) { say(last ? `Final duel: whoever runs out of cards is eliminated, and the last one with cards wins. If more than one is left after ${rounds} turns each, most cards wins.` : `Final duel: everyone still in has ${rounds} turns. Fewest cards wins it.`); sfx('final'); layout(); magazine(true); crumble(); quake(9, 600); await big(last ? 'Last one standing' : 'Final duel', 1300, 'red'); },
   /* The countdown is over, and some hold equally many cards: they go on, and the others leave. */
   async finalTie({ who, cards }) {
     const all = who.length === game.alive().length;
@@ -3547,7 +3556,7 @@ const on = {
     const mine = ranking.find(r => r.p === 0);
     $('end-title').textContent = mine.place === 1 ? 'You win!' : `You came ${ordinal(mine.place)}`;
     $('end-title').classList.toggle('won', mine.place === 1);
-    const how = r => royal() ? r.status === 'eliminated' ? 'Eliminated' : r.status !== 'finished' ? ranking.every(x => x === r || x.status !== 'active') ? 'Last one standing' : plural(r.cards, 'card') + ' left' : r.led ? 'Fewest cards' : game.lastOne ? 'Last one standing' : 'Won before the final duel'
+    const how = r => r.stood && !(r.status === 'finished' && !r.led) ? r.status === 'eliminated' ? 'Eliminated' : ranking.every(x => x === r || x.status !== 'active') ? 'Last one standing' : r.led ? 'Most cards' : plural(r.cards, 'card') + ' left' : royal() ? r.status === 'eliminated' ? 'Eliminated' : r.status !== 'finished' ? ranking.every(x => x === r || x.status !== 'active') ? 'Last one standing' : plural(r.cards, 'card') + ' left' : r.led ? 'Fewest cards' : game.lastOne ? 'Last one standing' : 'Won before the final duel'
       : r.status === 'finished' ? r.led ? 'Fewest cards' : `Emptied ${r.p === 0 ? 'your' : 'their'} hand` : r.status === 'eliminated' ? 'Eliminated' : plural(r.cards, 'card') + ' left';
     const set = MX.on() && MX.over(ranking), won = (scored(ranking, !!set?.done), TrinityHome.result(ranking, !!set?.mine)), placed = set ? set.order : ranking;
     const rows = placed.map(r => ({ p: r.p, me: r.p === 0, name: nameOf(r.p), face: heroes[r.p]?.html || '', note: set ? `${ordinal(r.place)} this game: ${how(r).replace(/^[A-Z]/, c => c.toLowerCase())}` : how(r), won: set ? set.wins(r.p) > 0 : r.place === 1, out: set ? false : r.status === 'eliminated', wins: set ? set.pips(r.p, r.place === 1) : '', had: set ? set.had(r.p) : '',
@@ -3820,7 +3829,7 @@ function newGame() {
   entitle(); $('mode-name').hidden = false; $('mode-name').classList.toggle('stacked', lineup().length > 3);
   paintPace();
   document.body.classList.add('playing');
-  TrinitySound?.music?.('table');
+  TrinitySound?.deal?.(TrinityHome.inCup); TrinitySound?.music?.('table');
   M.warm();
   makeCards();
   makeSeats();
