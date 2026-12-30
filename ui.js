@@ -42,6 +42,7 @@ const ruled = () => (game || Trinity.MODES[TrinityHome.mode]).rules, royal = () 
 const helpText = n => (n === 3 && striking() ? 'The next player takes the whole discard pile, or answers with a 3 and sends it on.'
   : n === 2 && halves() ? 'Swap hands with an enemy, once for each 2 played. You take their whole hand, keep half of yours (rounded up), and choose the cards you give away.'
   : !royal() ? HELP[n] : { 0: HELP[0].replace('All four suits in one turn', 'Four 0s in one turn, in any colours'), 2: HELP[2] + ' If it was your last card you take their hand, and they draw a card.', 6: HELP[6].replace('All four suits in one turn', 'Four 6s in one turn, in any colours'), 11: HELP[11].replace('Two 11s of the same suit', 'Any two 11s') + ' The winner takes the cards.' }[n] || HELP[n]);
+const AFRESH = 'The duel starts over: 3 turns each, and you get the last one';
 const caption = n => (n === 3 && striking() ? 'Next takes discard pile' : n === 2 && halves() ? 'Swap, keep half of yours' : n === 11 && game?.has(game.players[0], 'stakes') ? 'Pair of 11s: lowest card is out' : n === 11 && royal() ? 'Any pair: duel' : n === 8 && game?.single ? (game.opponents(0).some(p => game.unskippable(p)) ? 'No new turn' : 'New turn for you') : CAPTION[n]);
 const owing = () => (act ? act.owes : game.strike ? game.discard.length : game.penalty(game.players[owes ?? 0]));      // cards on their way to whoever has to answer
 /* Where `k` 8s take the turn: round among the others, never counting on yourself. */
@@ -59,9 +60,9 @@ function effectText(n, k, quad) {
   if (n === 8 && game.opponents(0).length === 1) return 'Play again';
   if (royal() && n === 0 && quad) return 'Four 0s: eliminate a player and take their cards!';
   if (royal() && n === 6 && quad) return 'Four 6s: you win!';
-  if (royal() && n === 11 && k > 1) return game.duel ? 'Three more rounds' : 'Duel an enemy. The winner takes the cards';
+  if (royal() && n === 11 && k > 1) return game.duel && !game.duel.final ? AFRESH : 'Duel an enemy. The winner takes the cards';
   if (halves() && n === 2) return (k === 1 ? 'Swap hands with an enemy' : `Swap hands ${k} times`) + ', and keep half of your own';
-  if (n === 11 && k > 1 && game.duel && !game.duel.final) return 'If two share a suit: three more rounds';
+  if (n === 11 && k > 1 && game.duel && !game.duel.final) return `If two share a suit: ${AFRESH[0].toLowerCase()}${AFRESH.slice(1)}`;
   const t = (one, many) => (k === 1 ? one : many);
   return [
     quad ? 'All four 0s: eliminate a player!' : t('Discard 1 card from an enemy', `Discard ${k} cards from enemies`),
@@ -3410,7 +3411,7 @@ const on = {
   },
   /* Another pair of 11s: the duel strikes once more, just as it began. */
   async duelExtend({ p, target, rounds }) {
-    say(`${nameOf(p)} ${verb(p, 'extend', 'extends')} the duel: ${rounds} more rounds.`);
+    say(`Two more 11s: the duel starts over with ${rounds} turns each. ${nameOf(target)} ${verb(target, 'are', 'is')} next, and ${nameOf(p) === 'You' ? 'you' : nameOf(p)} ${verb(p, 'get', 'gets')} the last turn.`);
     layout(); tip();
     const g = game, own = worn('duel', p), T = Math.max(.6, speed), a0 = p;
     if (own) await FX.duel[own]({ ...actors(p, target), spots: () => [handSpot(a0), handSpot(p === a0 ? target : p)], hit() { sfx('frost', { pan: panTo(target) }); } }); else await rift(p, target);
@@ -3418,7 +3419,7 @@ const on = {
     sfx('duel');
     magazine(true);
     if (!calm.matches) animate($('rounds'), { scale: [1, 1.5, 1] }, 700 * T, { easing: 'ease-out' });
-    await big(`+${rounds} rounds`, 1200, 'blue');
+    await big(`Back to ${rounds} turns`, 1300, 'blue');
   },
   async duelWon({ p, loser }) {
     say(`${nameOf(p)} ${verb(p, 'win', 'wins')} the duel.`);

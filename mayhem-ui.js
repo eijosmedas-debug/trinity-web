@@ -720,7 +720,6 @@ const agent = {
     const h = plural(p.hand.length, 'card'), Q = {
       bank: ['Swap your hand for the cards aside?', { swap: `Take the ${plural(n, 'card')}`, keep: `Keep your ${h}` }],
       interest: ['Interest: discard your hand first?', { discard: 'Discard, draw 8', keep: 'Draw 8' }],
-      nine: ['Which augment works on this 9?', { quick: 'Quick Draw', lottery: 'Lottery Winner' }],
     }[what];
     choices(Q[0], options.map(o => ({ value: o, label: Q[1][o] })));
     if (what === 'interest') [...$('ask-options').children].forEach((b, i) => { if (options[i]) b.classList.add(options[i] === 'keep' ? 'go' : 'stop'); });
@@ -1111,10 +1110,10 @@ const handlers = {
     say(`Roulette: a 0. The shot hits ${p === 0 ? 'you' : nameOf(p)}${guarded ? ', but nothing can touch ' + (p === 0 ? 'you' : 'them') : ''}.`); await T.aimAt(p, guarded);      // straight at whoever used it
   },
   async tick({ id, left, p, guarded, gone }) { layout(); await magPop(id, left); if (left) { say(`Roulette: ${shots(T.game.bombs)}.`); return wait(left < 3 ? 260 : 60); } magAway(id); if (gone) return; say(`Roulette: the last turn is ${p === 0 ? 'yours' : nameOf(p) + '’s'}.`); await T.aimAt(p, guarded); },
-  async turned({ p, card }) {
+  async turned({ p, card, half }) {
     say('Lottery: a card is turned.');
-    setTimeout(() => say(card.n ? `Lottery: ${T.cardName(card)}, so ${whom(p)} ${verb(p, 'draw', 'draws')} ${card.n}.` : `Lottery: a 0! ${nameOf(p)} ${verb(p, 'have', 'has')} no cards left.`), 1150 * pace());
-    await fromDraw(card, card.n ? `${verb(p, 'You draw', nameOf(p) + ' draws')} ${card.n}` : 'Nothing to draw!', '#ffcf6b', 1000);
+    setTimeout(() => say(card.n ? `Lottery: ${T.cardName(card)}, so ${whom(p)} ${verb(p, 'draw', 'draws')} ${half ? `${half} now, ${verb(p, 'play', 'plays')} again, and then ${verb(p, 'draw', 'draws')} ${card.n - half}` : card.n}.` : `Lottery: a 0! ${nameOf(p)} ${verb(p, 'have', 'has')} no cards left.`), 1150 * pace());
+    await fromDraw(card, card.n ? `${verb(p, 'You draw', nameOf(p) + ' draws')} ${half ? `${half}, then ${card.n - half}` : card.n}` : 'Nothing to draw!', '#ffcf6b', half ? 1300 : 1000);
   },
   /* High Stakes: a card for everybody, turned one after the other, and the lowest is marked. */
   async stakes({ shown, low, round }) {
@@ -1155,7 +1154,8 @@ function effect(n, k, quad) {
   if (n === 6 && h('noDraw')) return 'Play again, without drawing';
   if (n === 6 && h('extmag')) return `Draw ${2 * k} cards, then play again`;
   if (n === 8 && h('simon') && !g.single) return k === 1 ? 'Skip the next player, who draws a card' : k > g.opponents(0).length ? `${T.skips(k)}. A card for each skip` : `Skip the next ${k} players, who draw a card each`;
-  if (n === 9 && h('lottery') && (k > 1 || !h('quick'))) return `${k > 1 ? 'An enemy discards their' : 'Discard your'} hand, turn a card, and draw as many as its number`;
+  if (n === 9 && k === 1 && h('lottery') && h('quick')) return 'Discard your hand and turn a card. Draw half of its number, play again, draw the rest';
+  if (n === 9 && h('lottery')) return `${k > 1 ? 'An enemy discards their' : 'Discard your'} hand, turn a card, and draw as many as its number`;
   if (n === 9 && k === 1 && h('quick')) return 'Discard your hand, draw 4, play again, draw 4';
   if (n === 9 && k > 1 && h('interest')) return 'An enemy keeps their hand and draws 8 more';
   if (n === 9 && h('interest')) return 'Draw 8 new cards. You choose whether to discard your hand first';

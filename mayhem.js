@@ -251,7 +251,7 @@ class Mayhem extends Game {
   }
 
   /* ---------- a turn ---------- */
-  startTurnState() { this.back = !!this.kept; super.startTurnState(); this.quick = 0; this.moment = false; this.tries = 0; }
+  startTurnState() { this.back = !!this.kept; super.startTurnState(); this.quick = this.rest = 0; this.moment = false; this.tries = 0; }
   async refreshTurn(p) {
     p.turns++;
     if (this.emp?.by === p.i) { this.emp = null; await this.emit('empOver', {}); }
@@ -320,7 +320,7 @@ class Mayhem extends Game {
   }
 
   async wrapUp(p) {
-    if (this.quick && --this.quick === 0 && p.status === 'active') await this.drawCards(p, 4, 'quick');
+    if (this.quick && --this.quick === 0 && p.status === 'active') await this.drawCards(p, this.rest, 'quick');
     if (this.laid >= 3 && !this.moment && p.status === 'active' && p.hand.length && this.has(p, 'momentum')) {
       this.moment = true;
       await this.spark(p, 'momentum');
@@ -353,7 +353,7 @@ class Mayhem extends Game {
   }
 
   async turnEnds(p) {
-    if (this.quick) { this.quick = 0; if (p.status === 'active') await this.drawCards(p, 4, 'quick'); }
+    if (this.quick) { this.quick = 0; if (p.status === 'active') await this.drawCards(p, this.rest, 'quick'); }
     if (p.status === 'active' && p.wheel >= 5 && this.has(p, 'wheel')) {
       p.wheel = 0;
       await this.emit('wheelEnd', { p: p.i, won: p.hand.length <= 7 });
@@ -540,22 +540,27 @@ class Mayhem extends Game {
     if (!own && t.status === 'active' && await this.blocks(t, p, 'redraw')) return;
     if (t.status !== 'active') await this.revive(t, p);
     const quick = own && this.has(p, 'quick'), lottery = this.has(p, 'lottery');
-    const way = quick && lottery ? await p.agent.ask(this, p, { what: 'nine', options: ['quick', 'lottery'] }) : quick ? 'quick' : lottery ? 'lottery' : '';
     const keep = this.has(p, 'interest') && t.hand.length > 0 && (!own || await p.agent.ask(this, p, { what: 'interest', options: ['discard', 'keep'], n: t.hand.length }) === 'keep');
     if (keep) await this.spark(p, 'interest');
-    if (way) await this.spark(p, way === 'quick' ? 'quick' : 'lottery');
+    for (const key of ['lottery', 'quick']) if (key === 'quick' ? quick : lottery) await this.spark(p, key);
     if (!keep) await this.toDiscard(t, [...t.hand], 'nine');
-    if (way === 'quick') { await this.drawCards(t, 4, 'nine'); if (this.quick) await this.drawCards(t, 4, 'quick'); this.again = true; this.quick = 2; return; }
-    if (way === 'lottery') {
+    let n = HAND;
+    if (lottery) {
       const [card] = this.take(1);
       this.reshuffled = false;
       if (!card) return;
-      this.discard.push(card);
-      await this.emit('turned', { p: t.i, card });
-      if (card.n) await this.drawCards(t, card.n, 'nine');
-      return;
+      this.discard.push(card); n = card.n;
+      await this.emit('turned', { p: t.i, card, half: quick && n > 1 ? Math.ceil(n / 2) : 0 });
     }
-    await this.drawCards(t, HAND, 'nine');
+    if (!quick) { if (n) await this.drawCards(t, n, 'nine'); return; }
+    // Quick Draw: half of the cards now (the bigger half), another play, and then the rest. With Lottery Winner that is half of the number on
+    // its card, otherwise of eight. Cards still to come from a 9 before this one are drawn now.
+    const now = Math.ceil(n / 2), late = this.quick ? this.rest : 0; this.quick = this.rest = 0;
+    if (now) await this.drawCards(t, now, 'nine');
+    if (late && t.status === 'active') await this.drawCards(t, late, 'quick');
+    if (t.status !== 'active' || !t.hand.length) return;      // a 0 leaves nothing to play
+    this.again = true; this.rest = n - now;
+    if (this.rest) this.quick = 2;      // nothing more to come: then an empty hand is the end, as always
   }
   async revive(t, p) {
     this.finished = this.finished.filter(x => x !== t);
@@ -609,11 +614,11 @@ class Mayhem extends Game {
 
   /* ---------- leaving the game ---------- */
   aside(p) { const c = [...this.dropLoans(p.i), ...(p.bank || []), ...(p.phantom ? [p.phantom] : [])]; p.bank = p.phantom = null; return c; }
-  /* Between the two halves of a Quick Draw an empty hand is not the end: four more cards are on their way. */
+  /* Between the two halves of a Quick Draw an empty hand is not the end: more cards are on their way. */
   lastPlay(p) { return !(this.quick && this.players[this.turn] === p) && !this.loansAt(p.i).length; }
   async settleOut(current, turnIsOver) {
     const q = this.players[this.turn];
-    if (this.quick && q.status === 'active' && !q.hand.length) { this.quick = 0; await this.drawCards(q, 4, 'quick'); }
+    if (this.quick && q.status === 'active' && !q.hand.length) { this.quick = 0; await this.drawCards(q, this.rest, 'quick'); }
     return super.settleOut(current, turnIsOver);
   }
   clear(p) { Object.assign(p, { safe: false, clone: false, guru: false, extra: false, wheel: 0 }); this.draw.unshift(...this.aside(p)); }

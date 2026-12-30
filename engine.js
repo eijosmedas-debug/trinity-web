@@ -13,7 +13,6 @@ const HAND = 8, FEW = 10;      // cards dealt to each player; when the play pile
 const DEFAULT_RULES = {
   duelRounds: 3,             // of a duel between two, and of the final duel
   duelTieHand: 3,            // a tie starts another duelRounds, those who tied drawing up to this many
-  duelExtendRounds: 3,       // pair of 11s played inside a duel
   freshCountsForQuad: false, // may the starter card complete "all four suits" of 0 or 6?
   maxHand: Infinity,         // more cards than this eliminates you
   royale: false,             // whoever plays their last card is out, whoever eliminates you gets your cards, and suits do not matter for combinations
@@ -837,8 +836,11 @@ class Game {
     if (all.length < count) all.push(cards[0]);        // a card that counts twice
     if (!this.pairOf(p, all) || !p.hand.length) return;
     if (this.duel && !this.duel.final) {
-      this.duel.turnsLeft += 2 * this.rules.duelExtendRounds;
-      await this.emit('duelExtend', { p: p.i, target: this.opponents(p.i)[0].i, rounds: this.rules.duelExtendRounds });
+      // A pair of 11s inside a duel adds nothing: it starts over, as if p had just begun it. The other one is next, and p gets the last turn.
+      const t = this.opponents(p.i)[0], rounds = this.rules.duelRounds;
+      Object.assign(this.duel, { a: p.i, b: t.i, turnsLeft: 2 * rounds + 1, last: p.i });
+      this.turnEnded = true;
+      await this.emit('duelExtend', { p: p.i, target: t.i, rounds });
       return;
     }
     if (await this.staked(p)) return;

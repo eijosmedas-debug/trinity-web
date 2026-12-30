@@ -599,7 +599,7 @@ class Bot {
   async ask(game, p, { what, n }) {
     await game.sleep(0.5, 'think');
     if (what === 'bank') return n < p.hand.length ? 'swap' : 'keep';
-    return what === 'interest' ? 'discard' : 'quick';
+    return 'discard';
   }
   async react(game, p, { by, what }) {
     await game.sleep(0.4, 'think');
