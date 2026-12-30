@@ -6,7 +6,7 @@ window.TrinityAccount = (() => {
 const base = document.querySelector('meta[name="trinity-server"]')?.content.replace(/\/$/, ''), on = !!base && location.protocol !== 'file:';
 const get = k => { try { return JSON.parse(localStorage.getItem('trinity.' + k)); } catch { return null; } }, set = (k, v) => { try { if (v === null) localStorage.removeItem('trinity.' + k); else localStorage.setItem('trinity.' + k, JSON.stringify(v)); } catch { /* private window */ } };
 let me = on ? get('account') : null, late = 0, busy = false, state = '';      // me: {key, email, rev, dirty}
-let ui = { sheet() {}, redraw() {}, idle: () => true };
+let ui = { sheet() {}, redraw() {}, idle: () => true, gift: () => '' };
 const keep = () => set('account', me), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 async function call(what, body = {}, more = {}) {
   let r; try { r = await fetch(`${base}/api/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(me && { authorization: 'Bearer ' + me.key }) }, body: JSON.stringify(body), ...more }); } catch { return { status: 0, error: 'The server could not be reached. Check your connection and try again.' }; }
@@ -55,6 +55,8 @@ const FORMS = {
   delete: { title: 'Delete account', text: 'Your address, your password and the progress saved in your account are deleted for good. What is in this browser stays, and you can go on playing here without an account.', body: () => field('password', 'Password', 'password', 'current-password'), go: 'Delete my account', cls: 'risky', foot: '<button type="button" data-acct="home">Keep it</button>',
     async send(v) { const r = await call('delete', v); if (r.status === 200) { me = null; keep0(); ui.redraw(); done('Your account is deleted', 'Nothing of it is left on the server.'); } return r; } },
 };
+FORMS.redeem = { title: 'Redeem a code', text: 'Type the code you were given. What is in it goes to your account.', body: () => `<label for="a-code">Code</label><input id="a-code" name="code" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" required>`, go: 'Redeem', foot: '',
+  async send(v) { const r = await call('redeem', v); if (r.status === 200) { const got = ui.gift(r.id, r.gift); push(); ui.redraw(); ui.sheet(got ? 'Code redeemed' : 'Redeemed already', got || '<p>You have had what is in this code before. It is in your collection.</p>'); } return r; } };
 let token = null;
 const done = (title, text) => { ui.redraw(); ui.sheet(title, `<p>${text}</p>`); };
 /* Signed in to an account from before. Its progress is the one that counts; what a guest had here is put aside. */
@@ -73,10 +75,11 @@ function form(id) {
   });
   e.querySelector('input').focus();
 }
-const PRIVACY = `<p>An account is up to you: the whole game can be played without one, and then your progress stays in this browser.</p><ul class="rulelist"><li><b>What is stored:</b> your e-mail address, a scrambled form of your password that can not be turned back, and your game profile (name, level, rank, collection and match history).</li><li><b>What for:</b> to sign you in, to keep your progress, and to send you a link when you forget your password. No advertising, and nothing is sold or shared.</li><li><b>Where:</b> with Cloudflare, who run the server. The link for a new password is sent through Resend. Your internet address is kept for a short while to stop people from guessing passwords.</li><li><b>In a party</b> the others see your name, portrait, banner, title and rank, never your address.</li><li><b>How long:</b> until you delete the account. You do that yourself on this page, and it takes effect at once.</li></ul>`;
+const PRIVACY = `<p>An account is up to you: the whole game can be played without one, and then your progress stays in this browser.</p><ul class="rulelist"><li><b>What is stored:</b> your e-mail address, a scrambled form of your password that can not be turned back, and your game profile (name, level, rank, collection and match history) and which codes you have redeemed.</li><li><b>What for:</b> to sign you in, to keep your progress, and to send you a link when you forget your password. No advertising, and nothing is sold or shared.</li><li><b>Where:</b> with Cloudflare, who run the server. The link for a new password is sent through Resend. Your internet address is kept for a short while to stop people from guessing passwords.</li><li><b>In a party</b> the others see your name, portrait, banner, title and rank, never your address.</li><li><b>How long:</b> until you delete the account. You do that yourself on this page, and it takes effect at once.</li></ul>`;
 function open(what = 'home') {
   if (what === 'privacy') return ui.sheet('What is stored', PRIVACY + `<div class="acct"><div class="a-foot"><button type="button" data-acct="${me ? 'home' : 'signup'}">Back</button></div></div>`);
   if (what === 'logout') return leave();
+  if (what === 'redeem' && !me) return ui.sheet('Redeem a code', '<div class="acct"><p>Codes belong to an account, so that nobody else can use yours and nothing gets lost. Create one or sign in, and then come back here.</p><button class="gold" type="button" data-acct="signup">Create account</button><div class="a-foot"><button type="button" data-acct="login">I have an account</button></div></div>');
   if (what !== 'home' || !me) return form(FORMS[what] ? what : 'signup');
   ui.sheet('Your account', `<div class="acct"><p>Signed in as <b>${esc(me.email)}</b>.<br>${state === 'offline' ? 'The server can not be reached right now. Your progress is safe in this browser, and is sent as soon as it can be.' : 'Your progress saves by itself.'}</p><button class="gold" type="button" data-acct="logout">Sign out</button><div class="a-foot"><button type="button" data-acct="password">Change password</button><button type="button" data-acct="privacy">What is stored</button><button type="button" data-acct="delete">Delete account</button></div></div>`);
 }

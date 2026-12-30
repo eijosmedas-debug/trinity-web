@@ -74,11 +74,11 @@ const division = (points = P.points) => tier(points) === RANKS.length - 1 ? '' :
 const rate = () => P.games ? (P.wins / P.games * 100).toFixed(1) + '%' : '–';
 
 const plain = id => id.replace(/-(gold|ruby|sapphire)$/, ''), photoName = id => id === 'efficiency' ? 'Efficiency' : id === 'masterwork' ? 'Masterwork' : `${PHOTOS[plain(id)]}${id === plain(id) ? '' : `, ${W.EDITIONS[id.split('-')[1]] || 'Gold'}`}`;
-const photoOpen = id => /-(ruby|sapphire)$/.test(id) ? P.portraits.includes(id) : id === 'efficiency' ? P.wins >= 500 : id === 'masterwork' ? !!P.whole : id.endsWith('-gold') ? P.gold === id : true;
+const photoOpen = id => !!P.heroes || (/-(ruby|sapphire)$/.test(id) ? P.portraits.includes(id) : id === 'efficiency' ? P.wins >= 500 : id === 'masterwork' ? !!P.whole : id.endsWith('-gold') ? P.gold === id : true);
 const borderOpen = id => RANKS.findIndex(r => r[0] === id) <= tier(P.best);
 const bannerOpen = id => P.suits.includes(id) || !!FLAGS[id] && FLAGS[id][2]() >= FLAGS[id][1];
 const picks = () => Math.min(CHOICE.length, Math.floor(level().n / 20)) - P.suits.filter(id => CHOICE.includes(id)).length;      // how many banners are still to be chosen
-const canPick = id => id.endsWith('-gold') ? !P.gold && P.wins >= 100 : CHOICE.includes(id) && !P.suits.includes(id) && picks() > 0;
+const canPick = id => id.endsWith('-gold') ? !P.heroes && !P.gold && P.wins >= 100 : CHOICE.includes(id) && !P.suits.includes(id) && picks() > 0;
 
 /* Achievements: what it says, picture, goal, how far, and how to get it if the name does not tell. */
 const DEEDS = [
@@ -305,6 +305,7 @@ function drawHome() {
   <nav class="side">${menu('home')}</nav>
   <button class="play" data-go="play" aria-label="Play"><img src="art/play.webp" alt=""></button>
   ${nowPlaying()}
+  <button class="codebtn" data-go="redeem">${ico('spark')}<span>Redeem code</span></button>
   <div class="trio">${[['modes', 'Gamemodes', 'cards'], ['tournament', 'Tournament', 'trophy'], ['profile', 'Profile', 'person']].map(([go, t, i]) => `<button class="cut t-${go}" data-go="${go}">${ico(i)}<span>${t}</span></button>`).join('')}</div>
   <div class="right">${party.on ? drawParty() : `<section class="news cut">${n.art}<div><h2>${n.title}</h2><button class="pill" data-go="news">Learn more ${ico('next')}</button></div></section>
   <div class="dots">${NEWS.map((_, i) => `<button data-slide="${i}" class="${i === slide ? 'on' : ''}" aria-label="News ${i + 1}"></button>`).join('')}</div>
@@ -318,7 +319,7 @@ const through = h => h.cup && h.place <= (W.STAGES.find(s => s.name === h.cup)?.
 /* The mode first, so that it stays readable where the line is cut off: "Arms Race, ARAM". */
 const playedAs = h => { const id = h.mode || 'classic', how = modeTitle('classic', h.mayhem || id === 'mayhem'), what = id !== 'classic' && Trinity.MODES[id]?.name; return [what, how, h.cup].filter(Boolean).join(', ') || 'Base game'; };
 const rows = list => list.length ? `<div class="games">${list.map(h => `<div class="${h.place === 1 || through(h) ? 'won' : 'lost'}">${ico('swords')}<b>${h.place === 1 ? 'Victory' : through(h) ? 'Through' : 'Defeat'}</b><span class="g-m" title="${ago(h.t)}">${playedAs(h)}</span><span class="g-p">${nth(h.place)} of ${h.of}</span><small>${ago(h.t)}</small><i>${ico('diamond', 'blue')}${h.gain < 0 ? '−' + -h.gain : '+' + h.gain}</i></div>`).join('')}</div>` : '<p class="none">Your matches show up here after your first game.</p>';
-const masterwork = () => { const n = DEEDS.filter(done).length, open = photoOpen('masterwork'), on = P.photo === 'masterwork'; return `<div class="whole ${open ? 'open' : ''}">${face('masterwork')}<div><b>Masterwork</b><p>${open ? 'You have completed every achievement. This portrait is yours to keep.' : 'Complete every achievement to get this portrait.'}</p>${open ? on ? '<small>You are wearing it</small>' : '<button class="pill" data-photo="masterwork">Use it now</button>' : `${meter(n, DEEDS.length)}<small>${n} of ${DEEDS.length}</small>`}</div></div>`; };
+const masterwork = () => { const n = DEEDS.filter(done).length, open = photoOpen('masterwork'), on = P.photo === 'masterwork'; return `<div class="whole ${open ? 'open' : ''}">${face('masterwork')}<div><b>Masterwork</b><p>${open ? P.whole ? 'You have completed every achievement. This portrait is yours to keep.' : 'This portrait is yours to keep.' : 'Complete every achievement to get this portrait.'}</p>${open ? on ? '<small>You are wearing it</small>' : '<button class="pill" data-photo="masterwork">Use it now</button>' : `${meter(n, DEEDS.length)}<small>${n} of ${DEEDS.length}</small>`}</div></div>`; };
 const hex = d => `<div class="hex ${done(d) ? 'done' : ''}" title="${d[4] ? `${d[0]}: ${d[4]}` : d[0]}"><i>${ico(done(d) ? d[1] : 'lock')}</i><span>${d[4] ? `<b>${d[0]}</b><br>${d[4]}` : d[0]}</span><small>${num(Math.min(d[2], d[3]()))} / ${num(d[2])}</small></div>`;
 const ladder = () => { const t = tier(); return `<p>${P.points >= TIER * 8 ? `${num(P.points)} rank points` : `${num(P.points)} rank points, ${num((Math.floor(P.points / STEP) + 1) * STEP - P.points)} to the next step`}. A win gives 24, last place costs 18. Eliminations and a win with four 6s give extra points, and you never drop below a rank you have reached.</p><div class="ladder">${RANKS.map(([id, name], i) => `<div class="${i === t ? 'on' : ''} ${i > tier(P.best) ? 'shut' : ''}">${face(P.photo, id)}<b>${name}</b><small>${num(i * TIER)}</small></div>`).join('')}</div>`; };
 function drawTab() {
@@ -333,7 +334,7 @@ function drawTab() {
   const shelf = (title, note, body) => `<h3>${title}<small>${note}</small></h3><div class="shelf">${body}</div>`, far = (now, of) => of > 1 ? `<br>${num(Math.min(of, now))} / ${num(of)}` : '', names = Object.entries(PHOTOS), next = 20 * (P.suits.filter(id => CHOICE.includes(id)).length + 1);
   return `<section class="cut wide looks"><h2>${ico('frame')}Avatars & Frames</h2>
     ${shelf('Profile photos', 'Free for everyone', names.map(([id, t]) => item('photo', id, t, true, face(id))).join(''))}
-    ${shelf('Gold photos', P.gold ? 'You chose yours' : P.wins >= 100 ? 'Choose one. It is final.' : `Choose one after 100 wins. ${P.wins} so far`, names.map(([id, t]) => item('photo', id + '-gold', t, photoOpen(id + '-gold'), face(id + '-gold'))).join(''))}
+    ${shelf('Gold photos', P.heroes ? 'All of them are yours' : P.gold ? 'You chose yours' : P.wins >= 100 ? 'Choose one. It is final.' : `Choose one after 100 wins. ${P.wins} so far`, names.map(([id, t]) => item('photo', id + '-gold', t, photoOpen(id + '-gold'), face(id + '-gold'))).join(''))}
     ${shelf('Efficiency', `500 wins. ${Math.min(500, P.wins)} so far`, item('photo', 'efficiency', 'Efficiency', photoOpen('efficiency'), face('efficiency')))}
     ${shelf('Masterwork', P.whole ? 'You have every achievement' : `Complete all ${DEEDS.length} achievements. ${DEEDS.filter(done).length} so far`, item('photo', 'masterwork', 'Masterwork', photoOpen('masterwork'), face('masterwork')))}
     ${shelf('Ruby and Sapphire heroes', 'From the Premium Box, or for Vision coins', W.PORTRAITS.map(id => item('photo', id, PHOTOS[plain(id)], photoOpen(id), face(id))).join(''))}
@@ -673,6 +674,7 @@ const GO = {
     if (Net.party) { const link = Net.link(), near = /^(localhost|127\.|\[::1\])/.test(location.host); return sheet('Invite a friend', `<div class="invite"><p>Send this link. Whoever opens it joins your party.</p><div class="i-row"><input id="i-link" readonly value="${esc(link)}" aria-label="Link to your party"><button class="gold" type="button" data-do="partycopy:1">Copy link</button></div><p>Or tell them the code. They press Friends, then Enter code.</p><output class="i-code" aria-label="Code">${esc(Net.party.code)}</output>${near ? '<p class="i-near">This is a test on this computer. The link works in other windows here, not on other computers yet.</p>' : ''}</div>`); }
     soon('Invite a friend', 'Soon you can send a friend a link here, and they join your party from their own computer or phone. Online play is not open yet, so nobody can join for now.'); },
   entercode() { sheet('Join a friend', '<form class="invite code-in"><p>Type the code of their party.</p><div class="i-row"><input id="i-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code" placeholder="ABCDE"><button class="gold" type="submit">Join</button></div></form>'); $('i-code').focus(); $('sheet-body').querySelector('form').onsubmit = e => { e.preventDefault(); const code = $('i-code').value.replace(/[^a-z0-9]/gi, '').toUpperCase(); if (code.length !== 5) return $('i-code').focus(); if (Net.party) Net.leave(); Net.join(code); $('sheet').close(); show('home'); }; }, shop() { show('shop'); }, mail() { soon('Mail', 'No messages.'); },
+  redeem() { if (TrinityAccount.on) TrinityAccount.open('redeem'); else soon('Redeem a code', 'Codes are redeemed on trinitycardgame.no, where your account is.'); },
   notes() { P.unread = 0; save(); draw(); sheet('Notifications', P.notes.length ? `<ul class="notes">${P.notes.map(n => `<li><span>${esc(n.text)}</span><small>${ago(n.t)}</small></li>`).join('')}</ul>` : '<p>Nothing yet. What you earn is listed here.</p>'); },
   news() { const n = NEWS[slide]; n.act ? GO[n.act]() : soon(n.head, n.text); },
   ranked() { sheet('Ranked', ladder()); },
@@ -1313,7 +1315,19 @@ window.TrinityHome = {
   worn: (slot, i = 0) => { if (!i) return wearing(slot); const id = looks[i]?.fx?.[slot]; return W.EFFECTS[id]?.slot === slot ? id : null; }, tokenArt: () => tokenPic(P.token), ghost: () => face('knight', 'silver'),
   augments: () => Object.keys(P.augs), get trial() { return trial; }, get mode() { return Net.table ? Net.table.mode : match ? 'classic' : trial ? trial.mode : mayhem && aram ? rolled || 'classic' : mode; }, get picked() { return mode; }, get drawsMode() { return !Net.table && !match && !trial && mayhem && aram; }, rollMode, get mods() { return trial && !Net.table && !match ? trial.mods : []; }, get modsOn() { return modsActive(); }, setModsOn, modeOpen, opensAt: id => OPENS[id] || 1, get aramAt() { return reached(ARAM_AT) ? 0 : ARAM_AT; }, get modsAt() { return reached(MODS_AT) ? 0 : MODS_AT; }, get rollMods() { return !Net.table && !match && !trial && modsActive(); }, get mayhem() { return Net.table ? Net.table.mayhem : !!trial || !match && mayhem; }, get aram() { return Net.table ? Net.table.aram : !trial && !match && mayhem && aram; }, setMayhem, modeTitle, get cup() { return match; }, setMode(id) { match = false; trial = null; setMode(id); },
 };
-TrinityAccount.ui = { sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
+/* What a code gives. Each code counts once in a profile, also when the server is asked again. Returns what to show, or nothing. */
+function gift(id, list) {
+  P.codes ||= []; if (P.codes.includes(id)) return ''; P.codes.push(id); const got = [], add = (to, v) => { if (!P[to].includes(v)) P[to].push(v); };
+  for (const [k, v] of list) {
+    if (k === 'heroes') { P.heroes = true; for (const x of W.PORTRAITS) add('portraits', x); got.push('Every hero portrait'); }
+    else if (k === 'credit') { P.coins += v; got.push(`${num(v)} credits`); } else if (k === 'vision') { P.vision += v; got.push(`${num(v)} Vision coins`); } else if (k === 'pack') { P.stock.pack = (P.stock.pack || 0) + v; got.push(`${v} ${v === 1 ? PACKS.pack : 'packs'}`); }
+    else if (k === 'title') { add('titles', v); got.push(`The title ${v}`); } else if (k === 'token') { add('tokens', v); got.push(`${W.TOKENS[v]} turn token`); } else if (k === 'portrait') { add('portraits', v); got.push(photoName(v)); } else if (k === 'effect' && W.EFFECTS[v]) { add('effects', v); got.push(W.EFFECTS[v].name); }
+  }
+  tell(`Code redeemed: ${got.join(', ')}`); save(); TrinitySound?.play('paid');
+  const all = list.some(x => x[0] === 'heroes');
+  return `<p>${got.map(esc).join('<br>')}</p>${all ? `<div class="gotheroes">${[...Object.keys(PHOTOS).flatMap(h => ['-gold', '-ruby', '-sapphire'].map(e => h + e)), 'efficiency', 'masterwork'].map(x => face(x)).join('')}</div><button class="gold" type="button" data-go="looks">Choose your portrait</button>` : ''}`;
+}
+TrinityAccount.ui = { gift, sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
 $('home').addEventListener('click', press);
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); else press(e); });
 $('opening').addEventListener('cancel', e => { if ($('open-box').querySelector('.goods:disabled, [data-x=take]')) e.preventDefault(); });
