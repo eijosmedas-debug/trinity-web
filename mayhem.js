@@ -395,7 +395,7 @@ class Mayhem extends Game {
   /* One against one in a duel an 8 starts your turn again because the others are skipped. Somebody there who cannot be skipped gets their turn:
      all your 8s at once leave your hand, but one at a time you are stopped after the first. */
   async card8(p, count) {
-    const t = this.single && this.alive().find(x => x !== p && this.unskippable(x));
+    const t = this.single && this.opponents(p.i).find(x => this.unskippable(x));      // in a duel only the other duellist counts, not those who sit it out
     if (!t) return super.card8(p, count);
     await this.emit('block', { p: t.i, id: BY.immovable.id });
   }
