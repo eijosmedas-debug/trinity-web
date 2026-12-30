@@ -390,6 +390,8 @@ function seatSpots(m) {
 
 function layout() {
   if (!game || act) return;
+  // The ice belongs to those who sit a duel out. In Arena one duel follows straight on another, so whoever is in the new one thaws.
+  if (!game.duel || game.duel.final || game.over) iced.clear(); else { iced.delete(game.duel.a); iced.delete(game.duel.b); }
   const m = metrics(), root = document.documentElement.style;
   root.setProperty('--w', m.w + 'px');
   root.setProperty('--h', m.h + 'px');
@@ -646,7 +648,6 @@ function layout() {
   boxesNow = boxes;
   boxes[0] = { x: m.W / 2, y: (top + m.H - m.bar) / 2, w: Math.min(m.W - 6, across + 26), h: m.H - m.bar - top + 12 };
   spots = [{ ...boxes[0], w: Math.min(m.W - 6, beside ? 2 * half + 220 : boxes[0].w) }, ...boxes.slice(1)];
-  if (!game.duel || game.duel.final || game.over) iced.clear();
   game.players.forEach(p => coverInIce(p.i, iced.has(p.i) && boxes[p.i]));
   for (const p of game.players) $('seat' + p.i).classList.toggle('champion', game.champion === p.i);
   $('pay').hidden = !answering || fatal();
