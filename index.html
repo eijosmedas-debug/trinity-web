@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="trinity-web" content="myadp242">
+<meta name="trinity-server" content="https://trinity-online.coreline-game.workers.dev">
+<meta name="description" content="Play Trinity, the card game, in your browser: against computer players or with your friends, with duels, augments and tournaments.">
+<link rel="icon" href="art/token-origin.webp"><meta property="og:title" content="Trinity card game"><meta property="og:type" content="website"><meta property="og:url" content="https://trinitycardgame.no/"><meta property="og:image" content="https://trinitycardgame.no/art/home.webp">
 <title>Trinity card game</title>
-<meta name="trinity-web" content="mya0kd6m">
-<meta name="description" content="Play Trinity, the card game, in your browser: against one to five computer players, with duels, augments and tournaments.">
-<link rel="icon" href="art/token-origin.webp"><meta property="og:title" content="Trinity card game"><meta property="og:type" content="website"><meta property="og:url" content="https://trinitycardgame.no/">
 <link rel="preload" as="image" href="cards/back.jpg">
 <link rel="preload" as="image" href="art/home.webp">
-<link rel="stylesheet" href="style.css?v=mya0kd6m">
-<link rel="stylesheet" href="home.css?v=mya0kd6m">
-<link rel="stylesheet" href="pages.css?v=mya0kd6m">
-<link rel="stylesheet" href="pass.css?v=mya0kd6m">
-<link rel="stylesheet" href="board.css?v=mya0kd6m">
-<link rel="stylesheet" href="mayhem.css?v=mya0kd6m">
-<link rel="stylesheet" href="scoreboard.css?v=mya0kd6m">
-<link rel="stylesheet" href="titles.css?v=mya0kd6m">
+<link rel="stylesheet" href="style.css?v=myadp242">
+<link rel="stylesheet" href="home.css?v=myadp242">
+<link rel="stylesheet" href="pages.css?v=myadp242">
+<link rel="stylesheet" href="pass.css?v=myadp242">
+<link rel="stylesheet" href="board.css?v=myadp242">
+<link rel="stylesheet" href="mayhem.css?v=myadp242">
+<link rel="stylesheet" href="scoreboard.css?v=myadp242">
+<link rel="stylesheet" href="titles.css?v=myadp242">
 </head>
 <body class="at-home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b4"/><stop offset=".55" stop-color="#e2a84e"/><stop offset="1" stop-color="#a9702c"/></linearGradient></svg>
@@ -47,8 +48,9 @@
 
 <header>
   <button id="b-home" type="button" aria-label="Trinity, to the dashboard">Trinity</button>
-  <span id="mode-name" role="img" hidden></span>
+  <span id="mode-name" role="button" tabindex="0" aria-expanded="false" hidden></span>
   <span id="rounds"></span>
+  <div id="mod-names" role="group" aria-label="Modifiers" hidden></div>
   <nav>
     <button id="b-sound" class="quiet" type="button" aria-label="Sound" aria-expanded="false" aria-controls="sound-box"></button>
     <button id="b-set" class="quiet" type="button" aria-label="Settings" aria-expanded="false" aria-controls="set-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.200 2h3.600l.5 2.700 1.900.8 2.300-1.600 2.500 2.500-1.600 2.300.8 1.900 2.800.500v3.700l-2.800.500-.8 1.900 1.600 2.300-2.500 2.500-2.300-1.600-1.900.8-.5 2.800h-3.600l-.5-2.800-1.900-.8-2.300 1.600L3 19.500l1.600-2.300-.8-1.900L1 14.800v-3.700l2.800-.500.8-1.900L3 6.400l2.500-2.500 2.300 1.600 1.900-.8ZM12 8.900a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg><span>Settings</span></button>
@@ -119,9 +121,10 @@
     <div>
       <h1>Trinity</h1>
       <p id="setup-aim">Be the first to empty your hand. Match the colour or the number, and stack equal numbers to stack their effect.</p>
-      <fieldset class="pair"><legend>Modifiers</legend><label><input type="radio" name="s-aug" value="classic"><span>Classic</span></label><label><input type="radio" name="s-aug" value="mayhem"><span>Mayhem</span></label><label><input type="radio" name="s-aug" value="aram"><span>ARAM</span></label></fieldset>
+      <fieldset class="pair"><legend>Augments</legend><label><input type="radio" name="s-aug" value="classic"><span>Classic</span></label><label><input type="radio" name="s-aug" value="mayhem"><span>Mayhem</span></label><label><input type="radio" name="s-aug" value="aram"><span>ARAM</span></label></fieldset>
       <p id="aug-text"></p>
-      <label for="s-mode">Game mode
+      <label class="switch" id="s-modline"><input type="checkbox" role="switch" id="s-mod"><span><b>Modifiers</b><small>A wheel at the start of each game decides how many are active, from 0 to 5. Which ones is random.</small></span></label>
+      <label for="s-mode" id="s-modebox">Game mode
         <select id="s-mode" aria-describedby="mode-text"></select></label>
       <p id="mode-text"></p>
       <fieldset><legend>Opponents</legend>
@@ -152,36 +155,38 @@
 <dialog id="end"><form method="dialog"><h2 id="end-title"></h2><ol id="end-list"></ol><div id="end-gain"></div>
   <div class="end-next"><p id="end-cup" hidden></p><div class="row"><button class="gold" id="end-go" value="again">New game</button><button class="quiet" id="end-home" value="home">Dashboard</button></div></div></form><aside aria-labelledby="end-log-title" tabindex="0"><h2 id="end-log-title">Play log</h2><ol id="end-log" class="lines"></ol></aside></dialog>
 
-<script src="engine.js?v=mya0kd6m"></script>
-<script src="roster.js?v=mya0kd6m"></script>
-<script src="bots.js?v=mya0kd6m"></script>
-<script src="mayhem.js?v=mya0kd6m"></script>
-<script src="wire.js?v=mya0kd6m"></script>
-<script src="online.js?v=mya0kd6m"></script>
-<script src="stones.js?v=mya0kd6m"></script>
-<script src="sound.js?v=mya0kd6m"></script>
-<script src="wares.js?v=mya0kd6m"></script>
-<script src="mark.js?v=mya0kd6m"></script>
-<script src="titles.js?v=mya0kd6m"></script>
-<script src="home.js?v=mya0kd6m"></script>
-<script src="veil.js?v=mya0kd6m"></script>
-<script src="magic.js?v=mya0kd6m"></script>
-<script src="travel.js?v=mya0kd6m"></script>
-<script src="colour.js?v=mya0kd6m"></script>
-<script src="vanish.js?v=mya0kd6m"></script>
-<script src="zero.js?v=mya0kd6m"></script>
-<script src="gale.js?v=mya0kd6m"></script>
-<script src="ruin.js?v=mya0kd6m"></script>
-<script src="blows.js?v=mya0kd6m"></script>
-<script src="glory.js?v=mya0kd6m"></script>
-<script src="starts.js?v=mya0kd6m"></script>
-<script src="tricks.js?v=mya0kd6m"></script>
-<script src="waste.js?v=mya0kd6m"></script>
-<script src="aim.js?v=mya0kd6m"></script>
-<script src="rise.js?v=mya0kd6m"></script>
-<script src="effects.js?v=mya0kd6m"></script>
-<script src="mayhem-ui.js?v=mya0kd6m"></script>
-<script src="scoreboard.js?v=mya0kd6m"></script>
-<script src="ui.js?v=mya0kd6m"></script>
+<script src="engine.js?v=myadp242"></script>
+<script src="roster.js?v=myadp242"></script>
+<script src="bots.js?v=myadp242"></script>
+<script src="mayhem.js?v=myadp242"></script>
+<script src="wire.js?v=myadp242"></script>
+<script src="online.js?v=myadp242"></script>
+<script src="account.js?v=myadp242"></script>
+<script src="stones.js?v=myadp242"></script>
+<script src="sound.js?v=myadp242"></script>
+<script src="wares.js?v=myadp242"></script>
+<script src="mark.js?v=myadp242"></script>
+<script src="titles.js?v=myadp242"></script>
+<script src="gift.js?v=myadp242"></script>
+<script src="home.js?v=myadp242"></script>
+<script src="veil.js?v=myadp242"></script>
+<script src="magic.js?v=myadp242"></script>
+<script src="travel.js?v=myadp242"></script>
+<script src="colour.js?v=myadp242"></script>
+<script src="vanish.js?v=myadp242"></script>
+<script src="zero.js?v=myadp242"></script>
+<script src="gale.js?v=myadp242"></script>
+<script src="ruin.js?v=myadp242"></script>
+<script src="blows.js?v=myadp242"></script>
+<script src="glory.js?v=myadp242"></script>
+<script src="starts.js?v=myadp242"></script>
+<script src="tricks.js?v=myadp242"></script>
+<script src="waste.js?v=myadp242"></script>
+<script src="aim.js?v=myadp242"></script>
+<script src="rise.js?v=myadp242"></script>
+<script src="effects.js?v=myadp242"></script>
+<script src="mayhem-ui.js?v=myadp242"></script>
+<script src="scoreboard.js?v=myadp242"></script>
+<script src="ui.js?v=myadp242"></script>
 </body>
 </html>

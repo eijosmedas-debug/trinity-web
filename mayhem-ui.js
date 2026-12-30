@@ -45,7 +45,7 @@ function over(ranking) {
 const pips = (i, fresh) => `<span class="pips" aria-label="${plural(match.wins[i], 'win')}">${Array.from({ length: Math.max(WINS, match.wins[i]) }, (_, k) => `<i class="${k < match.wins[i] ? 'won' : ''}${fresh && k === match.wins[i] - 1 ? ' new' : ''}"></i>`).join('')}</span>`;
 
 /* Which game mode is being played, above the augments whenever they are chosen, handed out or shown. */
-const modeTag = () => { const id = T.game.mode || TrinityHome.mode, m = Trinity.MODES[id] || Trinity.MODES.classic; return `<div class="mx-mode"><img src="${id === 'classic' ? 'cards/back.jpg' : `art/mode-${id}.webp`}" alt=""><small>Game mode</small><b>${m.name}</b></div>`; };
+const modeTag = () => { const id = T.game.mode || TrinityHome.mode, m = Trinity.MODES[id] || Trinity.MODES.classic; return `<div class="mx-mode"><img src="${id === 'classic' ? 'art/mode-back.webp' : `art/mode-${id}.webp`}" alt=""><small>Game mode</small><b>${m.name}</b></div>`; };
 /* ---------- choosing ---------- */
 /* Large cards to pick one from, face down until they are dealt. items: [{id, src, name, tag, glow}] */
 function buildPick(title, text, items, below = '') {
@@ -143,7 +143,7 @@ async function offers() {
   const g = T.game, me = g.players[0], drawn = match.drawn;
   layout(); if (g.aram) return machine();
   const items = me.offer.map(o => ({ id: o.id, src: pic(o.id), name: BY[o.id].name, text: BY[o.id].text, glow: rarity(o.id), tag: o.loan ? 'On loan' : '' }));
-  const loan = me.offer.some(o => o.loan), mine = buildPick(drawn ? 'Drawn at random' : 'Choose an augment', drawn ? 'All Random Mayhem: this time nobody chooses.' : `Game ${match.round}. The first to win ${WINS} games takes the match.${loan ? ' You own too few augments, so some are on loan.' : ''}`, items, mineRow());
+  const loan = me.offer.some(o => o.loan), mine = buildPick(drawn ? 'Drawn at random' : 'Choose an augment', drawn ? 'All Random Mayhem: this time nobody chooses.' : `Game ${match.round}. The first to win ${WINS} games takes the match.${loan ? ' You have no more augments of your own to choose from, so these are on loan.' : ''}`, items, mineRow());
   $('draft').querySelector('header').insertAdjacentHTML('afterbegin', modeTag());
   const box = $('draft'), felt = box.querySelector('.mx-felt'), P = places(), beat = calm.matches ? 0 : 85 * pace(); setStage(g, box, felt, P, me);
   let k = 0;
@@ -585,8 +585,8 @@ function showCard(p, id, pinned) {
   clearTimeout(soon); T.blur();
   open = { p, id, pinned };
   const can = mine && usable(id), why = can ? '' : mine ? g.whyNot : '';
-  const w = g.players[p], state = x.key === 'wheel' ? w.wheel ? turnsOf(toCome(w), g.turn === p) : w.spun ? 'The wheel has stopped' : `Starts by itself on ${mine ? 'your' : 'their'} first turn` : x.max ? x.left ? `${x.left} of ${x.max} left this game` : 'Used. Back in the next game' : 'No limit';
-  box.innerHTML = `<img src="${pic(id)}" alt="${a.name}: ${a.text}"><p>${g.emp ? 'Disabled for now' : state}</p>${!pinned ? mine && a.when !== 'none' && id !== BY.aid.id ? `<small>${can ? T.canHover.matches ? 'Click to use it, or drag it to the middle' : '' : why || ''}</small>` : '' : mine && a.when !== 'none' && id !== BY.aid.id ? `<button type="button" class="gold" ${can ? '' : 'disabled'}>${g.players[0].phantom && a.key === 'phantom' ? 'Take the card back' : 'Use'}</button><small>${can ? a.key === 'phantom' ? g.players[0].phantom ? 'Or drag the card into your hand' : 'Or drag a card here' : 'Or drag it to the middle' : why || ''}</small>` : ''}`;
+  const w = g.players[p], state = x.key === 'wheel' ? w.wheel ? turnsOf(toCome(w), g.turn === p) : w.spun ? 'The wheel has stopped' : `Starts by itself on ${mine ? 'your' : 'their'} first turn` : x.key === 'allstar' && w.reserve ? `${plural(w.reserve.length, 'card')} put down` : x.max ? x.left ? `${x.left} of ${x.max} left this game` : 'Used. Back in the next game' : 'No limit';
+  box.innerHTML = `<img src="${pic(id)}" alt="${a.name}: ${a.text}"><p>${g.emp ? 'Disabled for now' : state}</p>${!pinned ? mine && a.when !== 'none' && id !== BY.aid.id ? `<small>${can ? T.canHover.matches ? 'Click to use it, or drag it to the middle' : '' : why || ''}</small>` : '' : mine && a.when !== 'none' && id !== BY.aid.id ? `<button type="button" class="gold" ${can ? '' : 'disabled'}>${g.players[0].phantom && a.key === 'phantom' ? 'Take the card back' : g.players[0].reserve && a.key === 'allstar' ? 'Switch back' : 'Use'}</button><small>${can ? a.key === 'phantom' ? g.players[0].phantom ? 'Or drag the card into your hand' : 'Or drag a card here' : 'Or drag it to the middle' : why || ''}</small>` : ''}`;
   box.querySelector('button')?.addEventListener('click', () => use(id));
   box.classList.toggle('kept', !!pinned); box.className = `${pinned ? 'kept ' : ''}${rarity(id)}`; box.hidden = false;
   const m = T.metrics(), t = tile(p, id)?.getBoundingClientRect(), low = Math.min(m.H - m.bar - 8, T.handTop - (m.phone ? 6 : 14)), rest = box.offsetHeight - box.firstChild.offsetHeight;
@@ -695,17 +695,17 @@ const agent = {
     await settle(k);
     return offer[k].id;
   },
-  async mode(g, p, list) { const id = await pickOne('Choose a game mode', 'Your Tour Guide: it lasts this whole game.', list.map(id => ({ id, src: `art/mode-${id}.webp`, name: EXTRAS[id].name, text: EXTRAS[id].text }))); $('draft').hidden = true; return id; },
+  async mode(g, p, list) { const id = await pickOne('Choose a game mode', 'Your Tour Guide: it lasts this whole game.', list.map(id => ({ id, src: `art/mode-${id}.webp`, name: EXTRAS[id].name, text: EXTRAS[id].text, glow: 'gift gamemode' }))); $('draft').hidden = true; return id; },
   whenever(g, p) { if (!wished || !g.canUse(p, wished, true)) return null; const id = wished; wished = null; return id; },
   queued(g, p) { if (!wished || !g.canUse(p, wished)) return null; const id = wished; wished = null; return id; },
   /* Cards from your own hand. One is enough: a click. More: mark them and confirm. */
   handOut,
-  async cards(g, p, { why, min, max, from, cancel, to }) {
+  async cards(g, p, { why, min, max, from, cancel, to, waste }) {
     if (why === 'keep' && dealing) return keepOne(from);
     if (why === 'phantom' && from.includes(aimed)) return [aimed];
     T.sel = [];
     const one = min === 1 && max === 1, n = min === max ? min : 0;
-    const text = { give: `Mark the ${plural(min, 'card')} you give to ${nameOf(to)}. You keep the rest`, keep: one ? 'Click the card you keep' : `Mark the ${n} cards you keep`, trade: 'Click the card you give away', snake: 'Click the card you lose', momentum: 'Momentum: click a card to discard', phantom: 'Click the card to lay face down', mulligan: 'Mark the cards to swap for new ones', discard: one ? 'Click a card to discard' : `Mark ${n} cards to discard` }[why];
+    const text = { give: `Mark the ${plural(min, 'card')} you give to ${nameOf(to)}. ${waste ? 'The rest is discarded' : 'You keep the rest'}`, keep: one ? 'Click the card you keep' : `Mark the ${n} cards you keep`, trade: 'Click the card you give away', snake: 'Click the card you lose', momentum: 'Momentum: click a card to discard', phantom: 'Click the card to lay face down', mulligan: 'Mark the cards to swap for new ones', discard: one ? 'Click a card to discard' : `Mark ${n} cards to discard` }[why];
     choices(text, []);
     $('ask').classList.add('lean');
     if (!one) { const b = el('button', 'gold mx-ok'); b.type = 'button'; b.addEventListener('click', () => { const l = T.sel.map(id => from.find(c => c.id === id)); T.sel = []; answer(l); }); $('ask-options').append(b); }
@@ -726,7 +726,7 @@ const agent = {
     return need('ask', { text: Q[0].replace(/([^?])$/, '$1.') });
   },
   react(g, p, { by, what, own = ['rewind'] }) {
-    const w = { zero: 'takes a card from your hand', swap: 'swaps hands with you', duel: 'challenges you to a duel', stakes: 'plays High Stakes: everybody shows a card, and the lowest number is eliminated', redraw: 'gives you a new hand', skip: 'skips you', eliminate: 'eliminates you' }[what];
+    const w = { zero: 'takes a card from your hand', swap: 'swaps hands with you', duel: 'challenges you to a duel', accountability: 'sends you into a duel instead', stakes: 'plays High Stakes: everybody shows a card, and the lowest number is eliminated', redraw: 'gives you a new hand', skip: 'skips you', eliminate: 'eliminates you' }[what];
     const names = own.map(k => BY[k].name).join(' or '), two = own.length > 1;
     choices(`${nameOf(by)} ${w}. Use ${names}?${own.includes('power') ? ` ${two ? 'Power Switch turns' : 'It turns'} all card effects off until your next turn.` : ''}`, [...own.map(k => ({ value: k, label: two ? BY[k].name : k === 'power' ? 'Switch it off' : 'Ignore it' })), { value: false, label: 'Let it happen' }]);
     sfx('more');
@@ -800,9 +800,9 @@ function trays(m, boxes, top, own) {
       }
     }
     for (const a of p.augs) {
-      const b = t.querySelector(`[data-id="${a.id}"]`), spent = !!a.max && !a.left, live = p.i === 0 && usable(a.id) && ['turn', 'rest'].includes(T.waiting?.kind) && BY[a.id].when !== 'none';
+      const b = t.querySelector(`[data-id="${a.id}"]`), spent = !!a.max && !a.left && !(a.key === 'allstar' && p.reserve), live = p.i === 0 && usable(a.id) && ['turn', 'rest'].includes(T.waiting?.kind) && BY[a.id].when !== 'none';
       b.classList.toggle('spent', spent); b.classList.toggle('off', !!g.emp || p.status !== 'active'); b.classList.toggle('can', live);
-      b.classList.toggle('armed', !p.i && wished === a.id || a.key === 'clone' && !!p.clone || a.key === 'wheel' && !!p.wheel || a.key === 'guru' && !!p.guru || a.key === 'phantom' && !!p.phantom || a.key === 'safe' && !!p.safe || a.key === 'timeloop' && !!p.extra || a.key === 'loan' && T.game.loans.some(l => l.by === p.i));
+      b.classList.toggle('armed', !p.i && wished === a.id || a.key === 'clone' && !!p.clone || a.key === 'wheel' && !!p.wheel || a.key === 'guru' && !!p.guru || a.key === 'phantom' && !!p.phantom || a.key === 'safe' && p.safe === true || a.key === 'cloak' && p.safe === 'cloak' || a.key === 'allstar' && !!p.reserve || a.key === 'timeloop' && !!p.extra || a.key === 'loan' && T.game.loans.some(l => l.by === p.i));
       b.firstChild.textContent = a.max > 1 && a.left ? a.left : '';
     }
     if (p.i && q) { t.style.cssText = `left:${q.x}px;top:${q.y + q.h / 2 - 3}px`; }
@@ -952,8 +952,7 @@ function news() {
     if (g.bombs.length && innerWidth >= 760) list.push(['red', `Roulette: ${shots(g.bombs)}`]);
     if (g.emp) list.push(['blue', 'Augments off' + until(g.emp.by)]);
     if (g.nofx) list.push(['blue', 'Card effects off' + until(g.nofx.by)]);
-    for (const q of g.modes) list.push(['gold', EXTRAS[q.id].name + until(q.by) + (q.id === 'surge' && g.surge >= 0 ? `: ${nameOf(g.surge)}` : '')]);
-    if (g.digger >= 0 && g.active !== null && g.digging()) list.push(['red', `Gold Digger: ${nameOf(g.digger)}`]);
+    for (const q of g.modes) list.push(['gold', EXTRAS[q.id].name + until(q.by)]);
     for (const p of g.players) if (p.status === 'active') {
       if (p.wheel && innerWidth >= 760) list.push(['red', `Lucky Wheel: ${nameOf(p.i)}, ${turnsOf(toCome(p), g.turn === p.i).toLowerCase()}`]);
       if (p.safe) list.push(['green', `${nameOf(p.i)} ${verb(p.i, 'are', 'is')} safe`]);
@@ -987,12 +986,12 @@ function asides(place, m, boxes, top, beside) {
   if (!on()) return;
   const labels = [];
   for (const p of T.game.players) {
-    const q = boxes[p.i], groups = [['loan', T.game.loansAt(p.i)], ['bank', p.bank], ['phantom', p.i && p.phantom ? [p.phantom] : null]].filter(x => x[1]?.length);
+    const q = boxes[p.i], groups = [['reserve', p.reserve], ['loan', T.game.loansAt(p.i)], ['bank', p.bank], ['phantom', p.i && p.phantom ? [p.phantom] : null]].filter(x => x[1]?.length);
     groups.forEach(([what, cards], k) => {
       if (p.i) { const fold = m.fold, x = q.x + (k - (groups.length - 1) / 2) * fold * .9, y = q.y + q.h / 2 - fold * .34; cards.forEach((c, i) => place(c, x + i * 1.500, y - i * 1.500, fold * .72 / m.h, 90, 90 + k * 40 + i, false)); return; }
       const h = m.phone ? 50 : 92, gap = h * .64 + (m.phone ? 14 : 26), x = m.phone ? 26 + k * gap : beside ? m.W / 2 + beside + 50 + k * gap : m.W - 60 - k * gap, y = m.phone ? top - 66 - h / 2 - (T.offered() ? 44 : 0) : beside ? m.H - m.bar - m.h / 2 - 18 : top - 62;
       cards.forEach((c, i) => place(c, x + i * 2, y - i * 2, h / m.h, 0, 60 + k * 40 + i, false));
-      labels.push(`<span style="left:${x}px;top:${y + h / 2 + 3}px">${{ loan: 'Loan', bank: 'Aside' }[what]}${cards.length > 1 ? ' ' + cards.length : ''}</span>`);
+      labels.push(`<span style="left:${x}px;top:${y + h / 2 + 3}px">${{ loan: 'Loan', bank: 'Aside', reserve: 'Put down' }[what]}${cards.length > 1 ? ' ' + cards.length : ''}</span>`);
     });
   }
   const q = nest(m), lone = T.game.players[0].phantom;
@@ -1076,20 +1075,20 @@ const handlers = {
   async modeOver({ id }) { say(`${EXTRAS[id].name} is over.`); layout(); await wait(500 * pace()); },
   async aug({ p, id }) { say(`${nameOf(p)} ${verb(p, 'use', 'uses')} ${BY[id].name}. ${BY[id].text}`); layout(); await present(pic(id), p, GLOW[rarity(id)], p === 0 ? 450 : 1250); layout(); },
   async spark({ p, id }) { say(`${nameOf(p)}: ${BY[id].name}.`); layout(); await flare(p, id); },
-  async block({ p, id }) { say({ safe: `Nothing can touch ${whom(p)}.`, immovable: `${nameOf(p)} cannot be skipped.`, roulette: `The shot misses ${whom(p)}.` }[BY[id].key]); layout(); await flare(p, id); },
+  async block({ p, id }) { say({ safe: `Nothing can touch ${whom(p)}.`, cloak: `Nobody can see ${whom(p)}.`, immovable: `${nameOf(p)} cannot be skipped.`, roulette: `The shot misses ${whom(p)}.` }[BY[id].key]); layout(); await flare(p, id); },
   async dilemma() { await endDealing(); },
-  async give({ from, to, cards, why }) { if (dealing && from === 0) return given(to, cards[0]); say(`${nameOf(to)} ${verb(to, 'get', 'gets')} ${plural(cards.length, 'card')} from ${whom(from)}${why === 'surge' ? ': Storm Surge' : ''}.`); await move(cards, { each: 60 }); },
+  async give({ from, to, cards, why }) { if (dealing && from === 0) return given(to, cards[0]); say(`${nameOf(to)} ${verb(to, 'get', 'gets')} ${plural(cards.length, 'card')} from ${whom(from)}.`); await move(cards, { each: 60 }); },
   async exchange({ p, target, cards }) { say(`${nameOf(p)} ${verb(p, 'swap', 'swaps')} a card with ${whom(target)}.`); T.zeroing = false; if (p === 0) T.newest = new Set([cards[1].id]); if (target === 0) T.newest = new Set([cards[0].id]); await move(cards, { each: 120 }); },
   async aside({ what, p, by, n }) {
     if (what === 'loan' && T.game.rules.royale) { say(`${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'are', 'is')} out if it stays that way.`); sfx('cards', { n: 3 }); layout(); return wait(900 * pace()); }
-    say({ bank: 'Everyone has four cards aside.', swap: `${nameOf(p)} ${verb(p, 'take', 'takes')} the cards aside.`, loan: `${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'win', 'wins')} if it stays that way.`, loanIn: `${nameOf(p)} ${verb(p, 'get', 'gets')} ${by === p ? verb(p, 'your', 'their') + ' ' : 'the '}${plural(n || 0, 'card')} from the loan back.`, phantom: `${nameOf(p)} ${verb(p, 'lay', 'lays')} a card face down.`, phantomBack: `${nameOf(p)} ${verb(p, 'take', 'takes')} the card back.` }[what]);
+    say({ reserve: `${nameOf(p)} ${verb(p, 'put', 'puts')} down ${plural(n || 0, 'card')}.`, reserveBack: `${nameOf(p)} ${verb(p, 'switch', 'switches')} back to the hand ${verb(p, 'you', 'they')} put down.`, bank: 'Everyone has four cards aside.', swap: `${nameOf(p)} ${verb(p, 'take', 'takes')} the cards aside.`, loan: `${nameOf(p)} ${verb(p, 'hold', 'holds')} no cards until ${verb(p, 'your', 'their')} next turn, and ${verb(p, 'win', 'wins')} if it stays that way.`, loanIn: `${nameOf(p)} ${verb(p, 'get', 'gets')} ${by === p ? verb(p, 'your', 'their') + ' ' : 'the '}${plural(n || 0, 'card')} from the loan back.`, phantom: `${nameOf(p)} ${verb(p, 'lay', 'lays')} a card face down.`, phantomBack: `${nameOf(p)} ${verb(p, 'take', 'takes')} the card back.` }[what]);
     if (what === 'loanIn') await flare(p, BY.loan.id);
     sfx('cards', { n: 2 });
     if (p === 0) { aimed = null; T.landed(); }
     layout(); await wait(600 * pace());
   },
   async loanOver({ p }) { say(`${nameOf(p)} still ${verb(p, 'hold', 'holds')} no cards${T.game.rules.royale ? `, and ${verb(p, 'are', 'is')} out` : ': the loan pays off'}.`); layout(); await flare(p, BY.loan.id); },
-  async digger({ p }) { say(`The Gold Digger is with ${whom(p)}.`); layout(); sfx('penalty', { n: 3 }); await flare(p, BY.digger.id); },
+  async digger({ p }) { say(`The Gold Digger is with ${whom(p)}.`); layout(); sfx('penalty', { n: 3 }); await present('art/mod-digger.webp', p, '#ffcf5a', 420); },
   async wheel({ p, round }) {
     const left = 5 - Math.min(5, round); if (!wheelOf(p)) wheelNew(p, left + 1);
     say(left ? `Lucky Wheel: ${nameOf(p)} ${verb(p, 'draw', 'draws')} four, and ${verb(p, 'have', 'has')} ${plural(left, 'more turn')} after this one.` : `Lucky Wheel: the last turn. ${nameOf(p)} ${verb(p, 'win', 'wins')} by ending it with 7 cards or fewer.`);
@@ -1125,7 +1124,7 @@ const handlers = {
   async revive({ p, by, stop }) {
     say(`${nameOf(p)} ${verb(p, 'are', 'is')} back in the game!${stop ? ' The final duel stops, and the game goes on as normal.' : ''}`); T.revived(p);
     if (!calm.matches) return void await Promise.all([stop && T.mend(), T.raise(p, by, stop)]);
-    sfx('holy', { rise: 300 }); layout(); await Promise.all([stop && T.mend(), big(p === 0 ? 'You are back' : `${nameOf(p)} is back`, 1000)]); if (stop) await big('Game on', 900);
+    sfx('violet', { at: [0], blast: 300 }); layout(); await Promise.all([stop && T.mend(), big(p === 0 ? 'You are back' : `${nameOf(p)} is back`, 1000)]); if (stop) await big('Game on', 900);
   },
   async emp({ p }) { say(`All augments are disabled until ${whose(p)} next turn.`); layout(); const m = T.metrics(); sfx('thunder'); if (!calm.matches) { M.blow?.(m.W / 2, m.cy, 260, '#6fcbff', { n: 80 }); M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 900, c: '#58b8ff', a: .8, in: 0, out: .9 }); } await wait(650 * pace()); },
   async empOver() { say('The augments work again.'); layout(); sfx('unlock'); await wait(350 * pace()); },
@@ -1141,8 +1140,8 @@ const handlers = {
   async extraTurn({ p }) { say(`${nameOf(p)} ${verb(p, 'take', 'takes')} another turn.`); layout(); await glint(p, BY.timeloop.id, 'Second turn'); },
   async firstStrike({ p }) { say(`First Strike: ${nameOf(p)} ${verb(p, 'start', 'starts')}.`); T.lift(); await glint(p, BY.first.id); sfx('go'); },
 };
-const WHY = { digger: 'from the Gold Digger', wheel: 'from the Lucky Wheel', quick: 'from Quick Draw', simon: 'because Simon says', dilemma: 'and must give two away', shell: 'to choose from', mulligan: 'instead', leverage: 'to hold eight', capital: 'from Capitalist', aid: 'from the First Aid Kit' };
-const REASON = { give: 'Who gets this card?', sabotage: 'Who discards their hand and draws 8 new cards?', robin: 'Robin Hood: who gets that card?' };
+const WHY = { leech: 'from the Leecher', digger: 'from the Gold Digger', wheel: 'from the Lucky Wheel', quick: 'from Quick Draw', simon: 'because Simon says', dilemma: 'and must give two away', shell: 'to choose from', mulligan: 'instead', leverage: 'to hold eight', capital: 'from Capitalist', aid: 'from the First Aid Kit' };
+const REASON = { give: 'Who gets this card?', sabotage: 'Who discards their hand and draws 8 new cards?', robin: 'Robin Hood: who gets that card?', accountability: 'Who takes your place? Pick your opponent to start over' };
 
 /* What a stack of cards will do, where your augments change it; or nothing. */
 function effect(n, k, quad) {
@@ -1151,6 +1150,7 @@ function effect(n, k, quad) {
   if (g.nofx) return 'Card effects are off: only gets rid of the card';
   if (quad) return '';
   if (n === 0 && h('zeroSelf')) return `Discard ${plural(k, 'more card')} from your own hand`;
+  if (n === 1 && k > 2 && h('highway') && g.discard.length) return 'Swap this pile with the discard pile, and play again';
   if (n === 6 && h('noDraw')) return 'Play again, without drawing';
   if (n === 6 && h('extmag')) return `Draw ${2 * k} cards, then play again`;
   if (n === 8 && h('simon') && !g.single) return k === 1 ? 'Skip the next player, who draws a card' : k > g.opponents(0).length ? `${T.skips(k)}. A card for each skip` : `Skip the next ${k} players, who draw a card each`;
@@ -1160,6 +1160,7 @@ function effect(n, k, quad) {
   if (n === 9 && k > 1 && h('interest')) return 'An enemy keeps their hand and draws 8 more';
   if (n === 9 && h('interest')) return 'Draw 8 new cards. You choose whether to discard your hand first';
   if (n === 11 && k > 1 && h('stakes') && !(g.duel && !g.duel.final)) return 'Everybody shows a card. The lowest number is eliminated';
+  if (n === 11 && k > 1 && g.standIns(p).length) return `${h('challenger') || g.rules.royale ? '' : 'If two share a suit: '}${h('challenger') || g.rules.royale ? 'Someone' : 'someone'} else takes your place in the duel`;
   if (n === 11 && k > 1 && h('challenger') && !(g.duel && !g.duel.final)) return 'Duel an enemy, and keep only three cards';
   return '';
 }

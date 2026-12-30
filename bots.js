@@ -84,11 +84,13 @@ class Bot {
     const aug = game.mayUse(p) && this.augment(game, p);
     if (aug) return { type: 'aug', id: aug };
     if (game.due && !p.hand.some(c => game.canPlay(p, [c]))) return { type: 'draw' };
+    // Arms Race: having to discard is a present, as long as a card is left.
+    if (game.pending && game.rules.arms && p.hand.length > game.penalty(p) && (!game.rules.royale || game.duel)) return { type: 'draw' };
     // Battle Royale: cards are lives, so a few 7s are a present, except in a duel.
-    if (game.pending && game.rules.royale && !game.duel && p.hand.length + game.penalty(p) <= Math.min(this.easy ? 12 : Infinity, game.limitOf(p)) && (this.easy || game.random() < .92)) return { type: 'draw' };
+    if (game.pending && game.rules.royale && !game.rules.arms && !game.duel && p.hand.length + game.penalty(p) <= Math.min(this.easy ? 12 : Infinity, game.limitOf(p)) && (this.easy || game.random() < .92)) return { type: 'draw' };
     if (game.due) {
       const n = game.strike ? 3 : 7, sevens = p.hand.filter(c => game.canPlay(p, [c]));
-      const deadly = p.hand.length + (game.strike ? game.discard.length : game.penalty(p)) > game.limitOf(p);
+      const deadly = game.pending && game.rules.arms || p.hand.length + (game.strike ? game.discard.length : game.penalty(p)) > game.limitOf(p);
       if (this.easy && !deadly && game.random() < 0.35) return { type: 'draw' };
       const all = game.arrange(p, p.hand.filter(c => c.n === n && (!game.lock || c.s === game.lock.color)));
       // Stacking every 7 pays off when attacking; otherwise keep one for the way back.
@@ -285,6 +287,7 @@ class Bot {
         if (new Set([...cards.map(c => c.s), ...(game.turnSuits[0] || [])]).size >= game.quad(p)) return s + 400;
         if (!m) return wins();
         if (game.has(p, 'zeroSelf')) { if (m <= eff) return wins(); s += eff * k.shed; break; }
+        if (game.rules.betrayer) { s += small <= eff ? 80 : small <= 3 ? 6 * eff : -4 * eff; break; }      // the last card of somebody is worth the most
         const best = Math.max(...foes.map(f => f.hand.length > 3 ? 1 : 0));
         s += best ? -eff * 6 * (1 - Math.min(1, k.attack)) + (small <= 5 ? 5 * k.attack * eff : 1) : 0;
         if (k.smart && !rare && mode === 'cycle' && suitsOf(0) >= 3) s -= 14;
@@ -292,6 +295,7 @@ class Bot {
       }
       case 1: {
         if (!m) return wins();
+        if (eff >= 3 && game.discard.length && game.has(p, 'highway')) { s += 12; break; }      // another play
         if (eff % 2) {
           const other = game.piles[1 - game.active], t = game.top(other);
           const fit = (col, num) => count(left, c => isWild(c) || !col || c.s === col || c.n === num);
@@ -349,6 +353,7 @@ class Bot {
         break;
       }
       case 7:
+        if (game.rules.arms) { s += next.hand.length <= game.penalty(next) + 2 * eff ? 60 * Math.max(.5, k.attack) : -3 * eff; break; }
         s += eff * (4 + threat * 2) * k.attack + burden(game.pending + 2 * eff);
         break;
       case 8:
@@ -385,7 +390,7 @@ class Bot {
         const all = fresh ? [top, ...cards] : cards;
         const pair = all.some((c, i) => all.some((d, j) => j > i && c.s === d.s));
         if (pair) {
-          if (game.duel && !game.duel.final) s += (m - small) * 4;   // more time only helps whoever is behind
+          if (game.duel && !game.duel.final) s += this.slip(game, p, m, small);   // more time only helps whoever is behind
           else if (game.has(p, 'stakes')) s += this.gamble(p, foes, m, small);
           else {
             const edge = Math.max(...foes.map(f => f.hand.length)) - m;
@@ -418,16 +423,16 @@ class Bot {
     let s = duel ? cards.length * (m >= 2 || small <= 1 ? 9 : -12) : cards.length * (easy ? (m >= 8 ? 6 : m >= 6 ? 3 : m >= 4 ? 0 : m >= 2 ? -7 : -25) : m >= 13 ? 5 : m >= 10 ? 2 : m >= 7 ? -2 : m >= 4 ? -7 : m >= 2 ? -14 : -30);
     s += count(left, c => !color || c.s === color || isWild(c)) * .6;
     switch (n) {
-      case 0: s += duel ? 6 * eff : small > 3 ? 5 * k.attack * eff : 0; if (!easy && same(0) >= 2 && !duel) s -= 9 * same(0); break;
-      case 1: case 10: s += 1; break;
+      case 0: if (game.rules.betrayer) { s += small <= eff ? 60 : 3 * eff; break; } s += duel ? 6 * eff : small > 3 ? 5 * k.attack * eff : 0; if (!easy && same(0) >= 2 && !duel) s -= 9 * same(0); break;
+      case 1: case 10: s += n === 1 && eff >= 3 && game.discard.length && game.has(p, 'highway') ? 12 : 1; break;
       case 3: { const d = game.discard.length; if (!game.rules.strike) s += duel ? -9 * d : Math.min(d, 12) * 5; else s -= duel ? 0 : d * .5; break; }
       case 4: s += eff >= 2 && !game.lock ? 5 * k.attack : -3; break;
       case 5: s += duel ? Math.min(eff, m - 1) * 9 - (m <= eff ? -OUT : 0) : m <= eff ? OUT : -7 * eff; break;
       case 6: if (!easy && !duel) s += same(6) >= 2 && had(6) + same(6) < game.quad(p) ? -8 : 7; { const more = game.has(p, 'extmag') && !game.has(p, 'noDraw'), draws = more ? 2 * eff : eff; if (more && m + draws > game.limitOf(p)) return OUT; s += duel ? -5 * draws : 5 * draws; } break;
-      case 7: s += duel ? 9 * eff * k.attack : -5 * eff; break;
+      case 7: if (game.rules.arms) { s += small <= game.pending + 2 * eff ? 40 : 2 * eff; break; } s += duel ? 9 * eff * k.attack : -5 * eff; break;
       case 8: s += (game.single || duel && eff % foes.length === 0) && !foes.some(f => game.unskippable(f)) ? 9 : 1; break;
       case 9: if (eff === 1) s += duel ? (m - 8) * 8 : (8 - m) * 6; else s += duel ? (8 - small) * 6 : (big - 8) * 4 * k.attack; break;
-      case 11: if (game.has(p, 'stakes') && !(game.duel && !game.duel.final) && game.pairOf(p, eff > cards.length ? [top, ...cards] : cards)) s += duel ? this.gamble(p, foes, m, small) : (small - m) * 4 - 4; else if (game.pairOf(p, eff > cards.length ? [top, ...cards] : cards)) s += duel ? (m - small) * 4 : (big - m) * 9 + 10 * k.attack + (k.duel < 0 ? -25 : 4); else s -= easy ? 0 : 10; break;
+      case 11: if (game.has(p, 'stakes') && !(game.duel && !game.duel.final) && game.pairOf(p, eff > cards.length ? [top, ...cards] : cards)) s += duel ? this.gamble(p, foes, m, small) : (small - m) * 4 - 4; else if (game.pairOf(p, eff > cards.length ? [top, ...cards] : cards)) s += duel ? this.slip(game, p, m, small) : (big - m) * 9 + 10 * k.attack + (k.duel < 0 ? -25 : 4); else s -= easy ? 0 : 10; break;
     }
     return s;
   }
@@ -456,6 +461,9 @@ class Bot {
     return best;
   }
 
+  /* A pair of 11s in a duel: more time only helps whoever is behind. With Accountability it is the way out, best when the duel looks lost. */
+  slip(game, p, m, small) { return game.standIns(p).length && !(game.has(p, 'conqueror') && m < small) ? Math.max(6, (m - small + 1) * 12) : (m - small) * 4; }
+
   /* ---------- follow-up choices ---------- */
   async target(game, p, req) {
     await game.sleep(0.5, 'think');
@@ -468,10 +476,16 @@ class Bot {
     const o = req.options, size = f => f.hand.length;
     const pick = f => o.reduce((a, b) => (f(b) > f(a) ? b : a));
     if (this.easy) return o[Math.floor(game.random() * o.length)];
+    if (req.reason === 'discard' && game.rules.betrayer) return pick(f => -size(f));
     if (req.reason === 'eliminate' && game.duel && !game.duel.final) { const foe = o.find(f => f.i === game.duel.a || f.i === game.duel.b); if (foe) return foe; }      // that wins the duel at once
     if (req.reason === 'redraw' && game.duel && !game.duel.final) {      // the other one in the duel, unless that is well in hand and somebody outside is about to win
       const foe = o.find(f => f.i === game.duel.a || f.i === game.duel.b), out = o.filter(f => f !== foe && f.status === 'active').sort((a, b) => size(a) - size(b))[0];
       if (foe) return out && size(out) <= 2 && size(foe) >= p.hand.length + 4 && !game.rules.royale ? out : foe;
+    }
+    if (req.reason === 'accountability') {      // out of the duel, unless winning it is worth more; whoever holds more of the two that are left is the one to go, so make that the most dangerous one
+      const foe = game.opponents(p.i)[0], subs = o.filter(f => f !== foe), falls = f => Math.max(size(f), size(foe));
+      if (game.has(p, 'conqueror') && p.hand.length < size(foe)) return foe;
+      return subs.reduce((a, b) => (falls(b) < falls(a) ? b : a));
     }
     if (game.rules.royale && ['swap', 'duel', 'eliminate', 'redraw'].includes(req.reason)) return pick(f => (f.status === 'active' ? 100 : 0) + (game.duel && ['swap', 'redraw'].includes(req.reason) || game.duel?.final && req.reason === 'eliminate' ? -size(f) : size(f)));      // in a duel small hands lead
     switch (req.reason) {
@@ -540,7 +554,7 @@ class Bot {
     const risk = () => { let at = p.i, hits = 0; const d = game.duel && !game.duel.final && game.duel; for (let k = 1; k < 12; k++) { at = d ? (at === d.a ? d.b : d.a) : game.nextFrom(at); if (at === p.i) hits++; } return (hits + 1) / 12; }, gamble = () => risk() < .5 || risk() === .5 && foes.every(f => f.hand.length < h);      // nobody knows the number yet, and a 0 hits yourself
     const plan = () => this.swapPlan(game, p, h, game.swappable(p.i), 3);
     // Battle Royale: only what brings cards, saves you, or ends somebody else.
-    const royal = { dilemma: () => h < 9, rewind: () => caught && !!game.duel && pay >= 3, safe: () => h <= 2, trade: () => h > 2, knight: () => false, leverage: () => h <= 5, capitalist: () => h <= 9, saboteur: () => Math.max(...foes.map(f => f.hand.length)) >= 11, exit: () => !due && stuck && other() > 0, malware: () => stuck && !dry, circular: () => dry, roulette: () => !due && gamble(), calculated: () => spent > 1 || shot, loan: () => dry && this.borrows(game, p) };
+    const royal = { dilemma: () => h < 9, rewind: () => caught && !!game.duel && pay >= 3, safe: () => h <= 2, trade: () => h > 2, knight: () => false, leverage: () => h <= 5, capitalist: () => h <= 9, saboteur: () => Math.max(...foes.map(f => f.hand.length)) >= 11, exit: () => !due && stuck && other() > 0, malware: () => stuck && !dry, circular: () => dry, roulette: () => !due && gamble(), calculated: () => spent > 1 || shot, loan: () => dry && this.borrows(game, p), allstar: () => (p.reserve ? p.reserve.length > h + 1 : h <= 4) };
     const want = game.rules.royale ? royal : {
       rewind: () => caught && pay >= 3, loan: () => dry && this.borrows(game, p), power: () => caught && pay >= 4, risk: () => game.strike && caught && pay >= 4,
       phantom: () => !p.phantom && (h > 1 || !due), safe: () => h <= 3 && foes.length > 0,
@@ -551,6 +565,7 @@ class Bot {
       roulette: () => !due && gamble(), timeloop: () => !due && !stuck && (h <= 4 || late), guru: () => !due && (this.longRun(game, p, true).length > 2 || h === 1 && [2, 3, 9].includes(p.hand[0].n) && !game.rules.royale && game.lastPlay(p) && game.fits(p.hand[0])),
       clone: () => { if (due || stuck) return false; const b = this.best(game, p); return b && b.cards.length === 1 && [7, 5, 0].includes(b.cards[0].n) && h > 2; },
       calculated: () => spent > 1 || shot || spent && late,
+      allstar: () => (p.reserve ? p.reserve.length < h - 1 && !due : h >= 11 || h >= 9 && late),
     };
     if (this.spinning(game, p) && p.wheel >= 4 && h > 7) Object.assign(want, { bus: () => { const x = plan(); return x && !x.out && x.mine <= 8; }, leverage: () => h > 8, saboteur: () => h > 8, dilemma: () => false, loan: () => !due });      // Lucky Wheel: whatever makes this hand small
     for (const a of p.augs) if (want[a.key] && game.canUse(p, a.id) && want[a.key]()) return a.id;
@@ -604,8 +619,8 @@ class Bot {
   async react(game, p, { by, what }) {
     await game.sleep(0.4, 'think');
     const h = p.hand.length, his = game.players[by].hand.length;
-    if (game.rules.royale) return what === 'eliminate' || what === 'stakes' || what === 'duel' && h >= his || what === 'swap' && his < h - 1 || what === 'redraw' && h > 9;
-    return what === 'eliminate' || what === 'stakes' || what === 'duel' && h >= his || what === 'swap' && his > h + 1 || what === 'redraw' && h < 7 || what === 'skip' && h <= 2;
+    if (game.rules.royale) return what === 'eliminate' || what === 'stakes' || what === 'duel' && h >= his || what === 'accountability' && h >= game.opponents(by)[0].hand.length || what === 'swap' && his < h - 1 || what === 'redraw' && h > 9;
+    return what === 'eliminate' || what === 'stakes' || what === 'duel' && h >= his || what === 'accountability' && h >= game.opponents(by)[0].hand.length || what === 'swap' && his > h + 1 || what === 'redraw' && h < 7 || what === 'skip' && h <= 2;
   }
   async order(game, p, cards) {
     await game.sleep(0.8, 'think');
@@ -615,9 +630,9 @@ class Bot {
 }
 
 /* How much an augment is worth to a computer player; the others count 5. */
-const WORTH = { tax: 9, momentum: 8, fomo: 9, phantom: 9, minimal: 9, voidr: 8, noDraw: 7, timeloop: 7, safe: 7, saboteur: 7, exit: 7, exodia: 7, zeroSelf: 7, aid: 7, stakes: 6, escape: 6, first: 6, rewind: 6, roulette: 6, gambit1: 6, gambit2: 8, gambit3: 9, quick: 6,
-  capitalist: 0, wheel: -6, interest: 2, extmag: 3, lottery: 5, risk: 3, malware: 3, snake: 3, shell: 4, calculated: 4, circular: 4, emp: 5, visionary: 4, digger: 5, guide: 5 };
-const FIERCE = ['saboteur', 'double', 'challenger', 'conqueror', 'stakes', 'roulette', 'dilemma', 'simon', 'interest'], CAREFUL = ['escape', 'rewind', 'safe', 'aid', 'immovable', 'nohablo', 'power', 'loan'];
+const WORTH = { tax: 9, momentum: 8, fomo: 9, phantom: 9, minimal: 9, voidr: 8, noDraw: 7, timeloop: 7, safe: 7, saboteur: 7, exit: 7, exodia: 7, zeroSelf: 7, aid: 7, stakes: 6, accountability: 5, letter: 7, highway: 4, cloak: 6, allstar: 6, escape: 6, first: 6, rewind: 6, roulette: 6, gambit1: 6, gambit2: 8, gambit3: 9, quick: 6,
+  capitalist: 0, wheel: -6, interest: 2, extmag: 3, lottery: 5, risk: 3, malware: 3, snake: 3, shell: 4, calculated: 4, circular: 4, emp: 5, visionary: 4, guide: 5 };
+const FIERCE = ['saboteur', 'double', 'challenger', 'conqueror', 'stakes', 'accountability', 'roulette', 'dilemma', 'simon', 'interest'], CAREFUL = ['escape', 'rewind', 'safe', 'aid', 'immovable', 'nohablo', 'power', 'loan', 'cloak'];
 
 const ROLLOUT = new Bot('medium');      // plays for everybody at once, so it remembers nothing
 ROLLOUT.memory = null; ROLLOUT.gave = null;

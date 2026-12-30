@@ -113,6 +113,12 @@ const ROSTER = [
   ['Zephyr', 8, 1, 'rusher', 'archer-sapphire', 'Gone before you have sorted your hand.'],
   ['Morwenna', 8, 0, 'trickster', 'knight-sapphire', 'Nobody has ever left their table with the hand they were dealt.'],
 ].map(([name, tier, div, style, photo, about]) => ({ name, tier, div, style, photo, about }));
+/* The titles they wear, some of the same ones that you can earn or find: by personality, for the lower, the middle and the highest ranks. */
+const WORN = {
+  bold: ['The Initiate', 'Unbreakable', 'The Conqueror'], calm: ['The Initiate', 'The Architect', 'The Eternal'], sly: ['The Phantom', 'Tactician', 'Mastermind'], duelist: ['Champion', 'Unbreakable', 'Dominius'],
+  rusher: ['The Initiate', 'Fortune\u2019s Favourite', 'Ascendant'], thinker: ['The Architect', 'Tactician', 'Master of Trinity'], gambler: ['High Roller', 'The Gambler', 'Necrosis'], trickster: ['The Phantom', 'Night Sovereign', 'Kingmaker'],
+};
+for (const b of ROSTER) b.title = WORN[b.style][Math.floor(b.tier / 3)];
 const BY_NAME = new Map(ROSTER.map(b => [b.name, b]));
 
 const api = { ROSTER, STYLE, person: name => BY_NAME.get(name) || null };

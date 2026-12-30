@@ -44,14 +44,15 @@ const P = Object.assign({
 }, store.get('profile', {}));
 /* Falling Bridge has left the store: whoever had it has the Red Carpet. */
 if (P.effects.includes('bridge')) P.effects = [...new Set(P.effects.map(e => e === 'bridge' ? 'carpet' : e))];
-for (const [id, paid] of [['gate', 15000], ['voidfire', 3000], ['glass', 7000], ['cage', 7000], ['redcard', 3000], ['meteor', 7000], ['anvil', 3000]]) if (P.effects.includes(id)) { P.effects = P.effects.filter(e => e !== id); P.coins += paid; }      // no longer sold: the credits come back
+for (const [id, paid] of [['gate', 15000], ['voidfire', 3000], ['glass', 7000], ['cage', 7000], ['redcard', 3000], ['meteor', 7000], ['anvil', 3000], ['cannon', 7000], ['bats', 3000], ['storm', 15000], ['sword', 15000], ['arrows', 7000], ['lanterns', 7000], ['shards', 7000], ['drapes', 3000], ['silk', 3000]]) if (P.effects.includes(id)) { P.effects = P.effects.filter(e => e !== id); P.coins += paid; }      // no longer sold: the credits come back
 /* Golden Rain, Twin Bolts and Scorched Earth come with the game now, and what came with it is for sale in their place: whoever had bought one has the other. */
+if (P.augs['red-10']) { P.vision += W.VISION.craft.red + (P.augs['red-10'] - 1) * W.VISION.gives.red; delete P.augs['red-10']; }      // Gold Digger is a modifier now: what it costs to craft comes back, and the usual for spare ones
 for (const [was, now, slot] of [['coins', 'bolts', 'win'], ['twin', 'wake', 'one'], ['scorch', 'whirl', 'next']]) { if (P.fx?.[slot] === was) P.fx = { ...P.fx, [slot]: null }; if (P.effects.includes(was)) P.effects = [...new Set(P.effects.map(e => e === was ? now : e))]; }
 if (P.fx?.duel === 'bridge') P.fx = { ...P.fx, duel: 'carpet' };
 /* The masked cast came and went. Whoever wore one of them gets the hero that stood there before. */
 { const back = { host: 'king', contessa: 'laureate', dealer: 'inventor', collector: 'sage', courier: 'rogue', initiate: 'sage', rabbit: 'archer', fox: 'archer', doctor: 'inventor', harlequin: 'rogue', swan: 'laureate', lion: 'warrior', stag: 'knight', reaper: 'knight', sovereign: 'king' }, was = back[String(P.photo).replace(/-color$/, '')]; if (was) P.photo = was;
   if (P.suit) P.suits = [...new Set([...P.suits, P.suit])]; delete P.suit; }
-const save = () => store.set('profile', P);
+const save = () => { if (TrinityAccount.frozen) return; store.set('profile', P); TrinityAccount.changed(); };
 save();
 const needs = level => Math.round((1000 + (level - 1) * 391.3) / 100) * 100;     // XP from this level to the next: 1,000 at level 1, 10,000 at level 24
 function level(xp = P.xp) { let n = 1; while (xp >= needs(n)) xp -= needs(n++); return { n, xp, of: needs(n) }; }
@@ -130,6 +131,11 @@ const ICON = {
   podium: '<path d="M9 8h6v13H9zM2 12h6v9H2zm14 2h6v7h-6zM12 1l1.300 2.200 2.500.500-1.700 1.900.3 2.400L12 7 9.600 8l.3-2.400-1.700-1.900 2.500-.5z"/>',
   home: '<path d="M12 3 2 12h3v9h5v-6h4v6h5v-9h3z"/>', cards: '<path d="m2 7 5-2-1 14-1.500.4zm20 0-5-2 1 14 1.500.4zM8 3h8v18H8zm4 4-2.500 5 2.500 5 2.500-5z" fill-rule="evenodd"/>',
   trophy: '<path d="M7 3h10v2h4v2c0 3-2 5-4.500 5.400A5 5 0 0 1 13.300 15v3H16v3H8v-3h2.700v-3a5 5 0 0 1-3.200-2.600C5 12 3 10 3 7V5h4zM5 7c0 1.600.8 2.800 2 3.200V7zm14 0h-2v3.200c1.200-.4 2-1.600 2-3.200z" fill-rule="evenodd"/>',
+  arena: '<path d="M2 21V11C2 6 5 3 10 2V7H20L22 13V21H19V17.500A1.500 1.500 0 0 0 16 17.500V21H13.500V17.500A1.500 1.500 0 0 0 10.500 17.500V21H8V17.500A1.500 1.500 0 0 0 5 17.500V21ZM5 9V13H7V9A1 1 0 0 0 5 9ZM11 10V13H13V10ZM16 10V13H18V10Z" fill-rule="evenodd"/>',
+  swords: '<path d="M2 2H6L13 9.500 10.500 12 2.500 5ZM22 2H18L4.500 16 3 14.500 1.500 16 4.500 19 2 21.500 3.500 23 6 20.500 9 23.500 10.500 22 9 20.500 21.500 6ZM15 13 13 15 18 20 16.500 21.500 18 23 20.500 20.500 22 23 23.500 21.500 21 19 23.500 16.500 22 15 20 17Z"/>',
+  dagger: '<path d="M10.500 1H13.500V6H18V8.500H14.500V17L12 23 9.500 17V8.500H6V6H10.500Z"/>',
+  again2: '<path d="M12 3A9 9 0 0 1 19 6.500L21.500 4V11H14.500L17 8.500A6 6 0 0 0 6.200 10.500H3.100A9 9 0 0 1 12 3ZM2.500 13H9.500L7 15.500A6 6 0 0 0 17.800 13.500H20.900A9 9 0 0 1 5 17.500L2.500 20Z"/>',
+  halved: '<path d="M3 2H10V13H3ZM14 2H21V13H14ZM5.200 15H7.800V18H10L6.500 22.500 3 18H5.200ZM16.200 15H18.800V18H21L17.500 22.500 14 18H16.200Z"/>',
   flag: '<path d="M4 2h16v2h-1.500v18L12 18l-6.500 4V4H4zm8 4.500L9.500 11l2.500 4.500 2.500-4.500z" fill-rule="evenodd"/>',
   people: '<path d="M12 4a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM5.800 20c0-4 2.200-7.500 6.200-7.500s6.200 3.500 6.200 7.500zM5 6.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zm14 0a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM.8 18.500c0-3.500 1.700-5.500 4.200-5.500.8 0 1.500.2 2 .5-1.500 1.300-2.500 3-2.700 5zm22.400 0c0-3.500-1.700-5.500-4.200-5.500-.8 0-1.500.2-2 .5 1.500 1.300 2.500 3 2.700 5z"/>',
   cart: '<path d="M1 3h4l1 3h16l-3 9H8L4 5H1zm8 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm8 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>',
@@ -166,39 +172,53 @@ const meter = (a, b) => `<i class="meter"><i style="width:${pct(Math.min(1, a / 
 
 /* ---------- the pages ---------- */
 let mode = store.get('mode', 'classic'), mayhem = store.get('mayhem', mode === 'mayhem');      // the game that Play starts, and whether it is played with augments
-if (!Trinity.MODES[mode]) mode = 'classic';
-function setMode(id) { mode = id; store.set('mode', id); share(); draw(); }
-const share = () => { if (Net.party && Net.lead) Net.set({ mode, mayhem, aram }); };      // the leader's choice counts for the party
+/* New players meet it step by step: the level that opens each mode, ARAM and the modifiers. In a party the leader's levels count, and a
+   test game has everything. A choice that is still shut stays saved, but the base game is played instead. */
+const OPENS = { airstrike: 2, royale: 5, domination: 10, arena: 21, colosseum: 22, betrayer: 23, reload: 24, armsrace: 25, doubledown: 26 }, ARAM_AT = 20, MODS_AT = 30;
+const reached = n => level().n >= n, modeOpen = id => reached(OPENS[id] || 1);
+/* What the levels after `was`, up to `now`, have opened. */
+const opened = (was, now) => { const at = n => n > was && n <= now; return [...Object.keys(OPENS).filter(id => at(OPENS[id])).map(id => `Game mode unlocked: ${Trinity.MODES[id].name}`), ...(at(ARAM_AT) ? ['ARAM unlocked: everything random'] : []), ...(at(MODS_AT) ? ['Modifiers unlocked'] : [])]; };
+if (!Trinity.MODES[mode] || !modeOpen(mode)) mode = 'classic';
+/* Modifiers, on or off: a wheel at the start of each game decides how many there are (engine.js). In a party the leader's choice counts. */
+let modsOn = store.get('modsOn', false) === true;
+const modsActive = () => (Net.party && !Net.lead ? !!Net.party.mods : modsOn && reached(MODS_AT));
+const setModsOn = on => { if (!reached(MODS_AT)) return; modsOn = on; store.set('modsOn', on); share(); draw(); };
+/* ARAM draws a game mode for every game, never the base game, and not the same one twice in a row. rolled: the one of the game that is being played. */
+let rolled = null;
+const rollMode = n => { const all = Object.keys(Trinity.MODES).filter(id => id !== 'classic' && id !== rolled && (id !== 'arena' || n > 2)); return rolled = all[Math.floor(Math.random() * all.length)]; };
+const modRows = (on, act) => `<div class="modrows">${Object.entries(Trinity.MODIFIERS).map(([id, m]) => `<button type="button" class="mode modi ${on.includes(id) ? 'on' : ''}" ${act}="${id}" aria-pressed="${on.includes(id)}"><img src="art/mod-${id}.webp" alt=""><span><b>${m.name}</b><small>${m.text}</small></span>${on.includes(id) ? ico('check') : ''}</button>`).join('')}</div>`;
+function setMode(id) { if (!modeOpen(id)) return; mode = id; store.set('mode', id); share(); draw(); }
+const share = () => { if (Net.party && Net.lead) Net.set({ mode, mayhem, aram, mods: modsActive() }); };      // the leader's choice counts for the party
 /* A test from the main menu, for as long as the game is being made: up to three augments of your choice are active from the start.
    Nothing that happens in it is saved. trial: the one that is being played. trying: what is chosen in the window. */
-let trial = null; const trying = { ids: [], n: 3, foes: false, mode: 'classic', ...store.get('trying', {}) };
+let trial = null; const trying = { ids: [], n: 3, foes: false, mode: 'classic', mods: [], ...store.get('trying', {}) }; trying.ids = trying.ids.filter(id => TrinityMayhem.BY[id]); trying.mods = trying.mods.filter(id => Trinity.MODIFIERS[id]); if (!Trinity.MODES[trying.mode]) trying.mode = 'classic';
 const TRY = 3, SEATS = ['Nova', 'Vega', 'Orion', 'Lyra', 'Atlas'];
 function trialSheet() {
   const seg = (k, list) => `<div class="two try-row" role="group">${list.map(([v, t]) => `<button type="button" data-do="tryset:${k}=${v}" aria-pressed="${String(trying[k]) === String(v)}">${t}</button>`).join('')}</div>`, by = id => W.ALL.find(a => a.id === id), at = $('sheet').open ? $('sheet').scrollTop : 0;
   sheet('Test game', `<p class="two-text">Pick up to ${TRY} augments. You have them from the first turn, whether you own them or not. Nothing in a test is saved.</p>
   <div class="try-bar"><div class="try-mine">${Array.from({ length: TRY }, (_, i) => { const id = trying.ids[i]; return id ? `<button type="button" data-do="try:${id}" aria-label="Remove ${by(id).name}"><img src="art/aug-${id}.webp" alt=""></button>` : '<i></i>'; }).join('')}</div><button type="button" class="gold" data-go="trystart">Start the test</button></div>
-  <h3 class="mods">Opponents</h3>${seg('n', [1, 2, 3, 4, 5].map(n => [n, n]))}<h3 class="mods">Their augments</h3>${seg('foes', [[false, 'None'], [true, 'Random']])}<h3 class="mods">Mode</h3>${seg('mode', Object.entries(Trinity.MODES).map(([id, m]) => [id, m.name]))}
+  <h3 class="mods">Opponents</h3>${seg('n', [1, 2, 3, 4, 5].map(n => [n, n]))}<h3 class="mods">Their augments</h3>${seg('foes', [[false, 'None'], [true, 'Random']])}<h3 class="mods">Mode</h3><div class="try-modes">${seg('mode', Object.entries(Trinity.MODES).map(([id, m]) => [id, m.name]))}</div><h3 class="mods">Modifiers</h3>${modRows(trying.mods, 'data-trymod')}
   <h3 class="mods">Party, only to look at</h3><div class="two try-row" role="group">${[['0', 'Off'], ['1', '1 friend'], ['3', '3 friends'], ['5', 'Full'], ['2m', 'Not leader']].map(([v, t]) => `<button type="button" data-do="partyshow:${v}">${t}</button>`).join('')}</div>
   ${W.RARITY.map(r => `<h3 class="mods ${r}">${r[0].toUpperCase() + r.slice(1)}</h3><div class="try-all">${W.ALL.filter(a => a.rarity === r).map(a => `<button type="button" data-do="try:${a.id}" aria-pressed="${trying.ids.includes(a.id)}" title="${esc(TrinityMayhem.BY[a.id].text)}"><img src="art/aug-${a.id}.webp" alt="" loading="lazy"><span>${a.name}</span></button>`).join('')}</div>`).join('')}`);
   $('sheet').scrollTop = at;
 }
-let aram = store.get('aram', false);      // with augments, but three at random instead of one you choose
-function setMayhem(on, all = false) { mayhem = on; aram = on && all; store.set('mayhem', on); store.set('aram', aram); share(); draw(); }
+let aram = store.get('aram', false) && reached(ARAM_AT);      // with augments, but three at random instead of one you choose
+function setMayhem(on, all = false) { mayhem = on; aram = on && all && reached(ARAM_AT); store.set('mayhem', on); store.set('aram', aram); share(); draw(); }
 const modifier = () => (!mayhem ? 'classic' : aram ? 'aram' : 'mayhem');
 const PLAY = { classic: ['Classic', 'Trinity without augments.'], mayhem: ['Mayhem', TrinityMayhem.TEXT], aram: ['ARAM', TrinityMayhem.ARAM] };
 /* "Mayhem, Airstrike", or nothing for the base game. (Older results say 'mayhem' as the mode.) */
 /* The plate under Play: which mode, and whether augments are in it. The choice itself is made under Gamemodes. */
-const SIGN = { classic: 'cards', airstrike: 'strike', royale: 'crown', domination: 'flag' };
-const nowPlaying = () => `<button class="nowon ${mayhem ? 'withaugs' : ''} ${aram ? 'all3' : ''}" data-go="modes" aria-label="You are playing ${Trinity.MODES[mode].name}, ${aram ? 'with three random' : mayhem ? 'with' : 'without'} augments. Change"><span class="no-m">${ico(SIGN[mode] || 'cards')}<b>${Trinity.MODES[mode].name}</b></span><i class="no-d"></i><span class="no-a"><i class="gems"><u></u><u></u><u></u></i>${aram ? 'ARAM' : `${mayhem ? 'With' : 'Without'} augments`}</span></button>`;
+const SIGN = { classic: 'cards', airstrike: 'strike', royale: 'crown', domination: 'flag', arena: 'arena', colosseum: 'swords', betrayer: 'dagger', reload: 'again2', armsrace: 'strike', doubledown: 'halved' };
+const nowPlaying = () => `<button class="nowon ${mayhem ? 'withaugs' : ''} ${aram ? 'all3' : ''}" data-go="modes" aria-label="You are playing ${aram ? 'a random game mode' : Trinity.MODES[mode].name}${modsActive() ? ', with modifiers' : ''}, ${aram ? 'with three random' : mayhem ? 'with' : 'without'} augments. Change"><span class="no-m">${ico(aram ? 'cards' : SIGN[mode] || 'cards')}<b>${aram ? 'Random mode' : Trinity.MODES[mode].name}</b></span><i class="no-d"></i><span class="no-a"><i class="gems"><u></u><u></u><u></u></i>${aram ? 'ARAM' : `${mayhem ? 'With' : 'Without'} augments`}${modsActive() ? ' + modifiers' : ''}</span></button>`;
 const modeTitle = (id, aug) => [aug === 'aram' ? 'ARAM' : (aug || id === 'mayhem') && 'Mayhem', id !== 'classic' && Trinity.MODES[id]?.name].filter(Boolean).join(', ');
-const twoWay = () => `<div class="two" role="group" aria-label="Modifiers">${Object.entries(PLAY).map(([id, [t]]) => `<button type="button" data-aug="${id}" aria-pressed="${id === modifier()}">${t}</button>`).join('')}</div>`;
+const twoWay = () => `<div class="two" role="group" aria-label="Augments">${Object.entries(PLAY).map(([id, [t]]) => `<button type="button" data-aug="${id}" aria-pressed="${id === modifier()}" ${id === 'aram' && !reached(ARAM_AT) && !aram ? `disabled aria-label="ARAM, unlocks at level ${ARAM_AT}"` : ''}>${t}${id === 'aram' && !reached(ARAM_AT) && !aram ? `<small>${ico('lock')}Level ${ARAM_AT}</small>` : ''}</button>`).join('')}</div>`;
 let span = 'day';      // the quests on the dashboard: of the day or of the week
 let page = 'home', tab = 'overview', slide = 0;
 const NEWS = [
   { title: `Battle pass: ${W.PASS.name}`, art: '<img class="note" src="art/bill.webp" alt="">', act: 'pass' },
   { title: 'Tournaments are open', art: '<img class="tall" src="art/banner-tournament.webp" alt="">', act: 'tournament' },
   { title: 'Augment packs', art: '<img class="tall" src="art/shop-pack.webp" alt="">', act: 'shop' },
-  { title: 'New modifier: ARAM', art: '<img src="art/mode-random.webp" alt="">', act: 'modes' },
+  { title: 'ARAM: everything random', art: '<img src="art/mode-random.webp" alt="">', act: 'modes' },
   { title: 'New mode: Airstrike', art: '<img src="art/books.webp" alt="">', act: 'modes' },
   { title: 'Ranked borders', art: '<img class="tall" src="art/border-champion.webp" alt="">', act: 'ranked' },
   { title: 'Earn your banner', art: '<img class="tall" src="art/banner-trinity.webp" alt="">', act: 'looks' },
@@ -208,7 +228,7 @@ const cost = n => `<span class="cost">${VC}${num(n)}</span>`;      // a price in
 const top = () => `<div class="top"><button class="logo" data-go="home" aria-label="Trinity, home">${M.symbol('', 1.7)}${M.word()}</button><span class="rule"></span>
   <span class="money">${CASH}<b title="Credits">${num(P.coins)}</b><button data-go="shop" aria-label="Get credits">${ico('plus')}</button></span>
   <span class="money vision">${VC}<b title="Vision coins">${num(P.vision)}</b><button data-go="vision" aria-label="Get Vision coins">${ico('plus')}</button></span>
-  <button class="mini" data-go="mail" aria-label="Mail">${ico('mail')}</button><button class="mini" data-go="notes" aria-label="Notifications">${ico('bell')}${P.unread ? `<em>${Math.min(P.unread, P.notes.length)}</em>` : ''}</button><button class="mini" data-go="setup" aria-label="Game settings">${ico('gear')}</button></div>`;
+  ${TrinityAccount.on ? `<button class="mini acct-b ${TrinityAccount.signedIn ? 'in' : ''}" data-acct="home" aria-label="${TrinityAccount.signedIn ? 'Your account' : 'Sign in or create an account'}">${ico('person')}${TrinityAccount.signedIn ? '' : '<span>Sign in</span>'}</button>` : ''}<button class="mini" data-go="mail" aria-label="Mail">${ico('mail')}</button><button class="mini" data-go="notes" aria-label="Notifications">${ico('bell')}${P.unread ? `<em>${Math.min(P.unread, P.notes.length)}</em>` : ''}</button><button class="mini" data-go="setup" aria-label="Game settings">${ico('gear')}</button></div>`;
 /* Short, for whoever sees it for the first time: the collection and the rank are in the profile, the leaderboard is with the tournament. */
 const NAV = [['home', 'Home', 'home'], ['pass', 'Battle pass', 'pass'], ['friends', 'Friends', 'people'], ['packs', 'Packs', 'pack'], ['shop', 'Shop', 'cart']];
 /* The tournament has a menu of its own, with Home still on top. */
@@ -239,7 +259,7 @@ function drawParty() {
   <div class="p-seats">${all.map(seat).join('')}${none.repeat(free)}</div>
   <div class="two p-lock" role="group" aria-label="Who can play with you">${[[true, 'Open'], [false, 'Locked']].map(([v, t]) => `<button type="button" data-do="partylock:${v}" aria-pressed="${party.open === v}" ${boss ? '' : 'disabled'}>${v ? '' : ico('lock')}${t}</button>`).join('')}</div>
   <p class="p-say">${away ? 'Connection lost. Trying again…' : net?.playing ? 'Your party is in the middle of a game.' : !free ? 'The party is full. Only the six of you play.' : party.open ? `When ${boss ? 'you press Play' : 'the leader starts'}, free seats are filled with computer players.` : 'Only your party plays. Nobody is added.'}</p>
-  <button class="p-game" data-go="modes"><span><small>${boss ? 'You choose for everyone' : `${esc(leader())} chooses for everyone`}</small><b>${modeTitle(mode, modifier() === 'classic' ? false : modifier()) || Trinity.MODES[mode].name}</b></span>${boss ? ico('next') : ico('lock')}</button>
+  <button class="p-game" data-go="modes"><span><small>${boss ? 'You choose for everyone' : `${esc(leader())} chooses for everyone`}</small><b>${aram ? 'ARAM, Random mode' : modeTitle(mode, modifier() === 'classic' ? false : modifier()) || Trinity.MODES[mode].name}</b></span>${boss ? ico('next') : ico('lock')}</button>
   <div class="p-foot"><button class="pill" data-go="quests">Quests${unpaid().length ? `<em>${unpaid().length}</em>` : ''}</button>${Net.on && !party.mates.length ? '<button class="pill" data-go="entercode">Enter code</button>' : ''}<button class="pill" data-do="partyleave:1">Leave party</button></div></section>`;
 }
 /* Why Play does not start now, or nothing. */
@@ -257,7 +277,7 @@ function partyStop() {
 /* The tournament and test games are for one. */
 function aloneOnly() { if (!Net.party || !party.mates.length) return false; soon('You are in a party', 'This is for one player. Leave the party first.'); return true; }
 /* ---------- the line to the server ---------- */
-Net.me = () => ({ name: P.name, photo: P.photo, border: P.border, banner: P.banner || '', rank: RANKS[tier()][1], augs: Object.keys(P.augs), staying: store.get('stay', false) === true, open: party.open, mode, mayhem, aram });
+Net.me = () => ({ name: P.name, photo: P.photo, border: P.border, banner: P.banner || '', title: P.title || '', rank: RANKS[tier()][1], augs: Object.keys(P.augs), staying: store.get('stay', false) === true, open: party.open, mode, mayhem, aram, mods: modsActive() });
 Net.onparty = first => {
   const n = Net.party; party.on = !!n || Net.state === 'joining';
   if (n) {
@@ -268,7 +288,7 @@ Net.onparty = first => {
   if (!$('home').hidden) draw();
   if ($('sheet').open && $('sheet-body').querySelector('.invite')) n ? GO.invite() : $('sheet').close();
 };
-const ownMode = () => { mode = store.get('mode', 'classic'); if (!Trinity.MODES[mode]) mode = 'classic'; mayhem = store.get('mayhem', false); aram = store.get('aram', false); };
+const ownMode = () => { mode = store.get('mode', 'classic'); if (!Trinity.MODES[mode] || !modeOpen(mode)) mode = 'classic'; mayhem = store.get('mayhem', false); aram = store.get('aram', false) && reached(ARAM_AT); };
 /* A line at the top for a moment, over everything, also over the table. */
 let lineAt = 0;
 Net.onsay = (text, strong) => {
@@ -295,7 +315,9 @@ function drawHome() {
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
 const nth = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const through = h => h.cup && h.place <= (W.STAGES.find(s => s.name === h.cup)?.through ?? 1);      // second place is enough until the final
-const rows = list => list.length ? `<div class="games">${list.map(h => `<div class="${h.place === 1 || through(h) ? 'won' : 'lost'}">${ico('swords')}<b>${h.place === 1 ? 'Victory' : through(h) ? 'Through' : 'Defeat'}</b><span>${nth(h.place)} of ${h.of}${modeTitle(h.mode || 'classic', h.mayhem) && ', ' + modeTitle(h.mode || 'classic', h.mayhem)}${h.cup ? ', ' + h.cup : ''}</span><small>${ago(h.t)}</small><i>${ico('diamond', 'blue')}${h.gain < 0 ? '−' + -h.gain : '+' + h.gain}</i></div>`).join('')}</div>` : '<p class="none">Your matches show up here after your first game.</p>';
+/* The mode first, so that it stays readable where the line is cut off: "Arms Race, ARAM". */
+const playedAs = h => { const id = h.mode || 'classic', how = modeTitle('classic', h.mayhem || id === 'mayhem'), what = id !== 'classic' && Trinity.MODES[id]?.name; return [what, how, h.cup].filter(Boolean).join(', ') || 'Base game'; };
+const rows = list => list.length ? `<div class="games">${list.map(h => `<div class="${h.place === 1 || through(h) ? 'won' : 'lost'}">${ico('swords')}<b>${h.place === 1 ? 'Victory' : through(h) ? 'Through' : 'Defeat'}</b><span class="g-m" title="${ago(h.t)}">${playedAs(h)}</span><span class="g-p">${nth(h.place)} of ${h.of}</span><small>${ago(h.t)}</small><i>${ico('diamond', 'blue')}${h.gain < 0 ? '−' + -h.gain : '+' + h.gain}</i></div>`).join('')}</div>` : '<p class="none">Your matches show up here after your first game.</p>';
 const masterwork = () => { const n = DEEDS.filter(done).length, open = photoOpen('masterwork'), on = P.photo === 'masterwork'; return `<div class="whole ${open ? 'open' : ''}">${face('masterwork')}<div><b>Masterwork</b><p>${open ? 'You have completed every achievement. This portrait is yours to keep.' : 'Complete every achievement to get this portrait.'}</p>${open ? on ? '<small>You are wearing it</small>' : '<button class="pill" data-photo="masterwork">Use it now</button>' : `${meter(n, DEEDS.length)}<small>${n} of ${DEEDS.length}</small>`}</div></div>`; };
 const hex = d => `<div class="hex ${done(d) ? 'done' : ''}" title="${d[4] ? `${d[0]}: ${d[4]}` : d[0]}"><i>${ico(done(d) ? d[1] : 'lock')}</i><span>${d[4] ? `<b>${d[0]}</b><br>${d[4]}` : d[0]}</span><small>${num(Math.min(d[2], d[3]()))} / ${num(d[2])}</small></div>`;
 const ladder = () => { const t = tier(); return `<p>${P.points >= TIER * 8 ? `${num(P.points)} rank points` : `${num(P.points)} rank points, ${num((Math.floor(P.points / STEP) + 1) * STEP - P.points)} to the next step`}. A win gives 24, last place costs 18. Eliminations and a win with four 6s give extra points, and you never drop below a rank you have reached.</p><div class="ladder">${RANKS.map(([id, name], i) => `<div class="${i === t ? 'on' : ''} ${i > tier(P.best) ? 'shut' : ''}">${face(P.photo, id)}<b>${name}</b><small>${num(i * TIER)}</small></div>`).join('')}</div>`; };
@@ -504,7 +526,7 @@ function purse() {
   return `<div class="purse"><span>${VC}<b>${num(P.vision)}</b> Vision coins</span><p>${s.n ? `You have ${s.n} spare ${s.n === 1 ? 'copy' : 'copies'}. Click a card to disenchant its copies, or a missing one to craft it.` : 'Copies you do not need can be disenchanted into Vision coins. Click a missing card to craft it.'}</p>${s.n ? `<button class="pill melt" data-do="melt:all">Disenchant all spares${cost(s.worth)}</button>` : ''}<button class="pill" data-do="wares:vision">Vision shop</button></div>`;
 }
 const collectionTab = () => `<div class="tab own"><div class="switch" role="group" aria-label="Collection">${Object.entries(COLL).map(([id, t]) => `<button data-do="coll:${id}" aria-pressed="${id === coll}">${t}</button>`).join('')}<button data-go="cards">Game cards</button></div>
-  ${coll === 'augments' ? `<p class="none">${Object.keys(P.augs).length} of ${W.ALL.length} augments found. In Mayhem you choose from these.${level().n < LAST ? ` You get two free green augments at each of the levels 2 to ${LAST}.` : ''}</p>${purse()}` : ''}${collBody()}</div>`;
+  ${coll === 'augments' ? `<p class="none">${Object.keys(P.augs).length} of ${W.ALL.length} augments found. In Mayhem you choose only from these. In ARAM everyone gets any of them.${level().n < LAST ? ` You get two free green augments at each of the levels 2 to ${LAST}.` : ''}</p>${purse()}` : ''}${collBody()}</div>`;
 
 /* ---------- packs waiting to be opened ---------- */
 function drawPacks() {
@@ -584,7 +606,7 @@ const pays = q => `<span class="pays">${q.xp ? `<span class="cost xp1">+${num(q.
 /* XP outside a match: for the level and for the battle pass alike. Returns what the levels brought. */
 function earn(xp) {
   const was = level().n, tierWas = passNow().tier; P.xp += xp; P.pass.xp += xp;
-  const news = [], l = level().n, t = passNow().tier; if (l > was) news.push(`Level ${l}`);
+  const news = [], l = level().n, t = passNow().tier; if (l > was) news.push(`Level ${l}`, ...opened(was, l));
   const free = gifts(); if (free.length) news.push(`Free augments: ${free.map(id => W.ALL.find(a => a.id === id).name).join(', ')}`);
   if (picks() > 0 && Math.floor(l / 20) > Math.floor(was / 20)) news.push('Choose a banner in your profile');
   if (t > tierWas) news.push(`Battle pass tier ${t}`);
@@ -626,11 +648,22 @@ const have = () => `<p class="have">${VC}<b>${num(P.vision)}</b> Vision coins</p
 const missing = n => `You need ${num(n - P.vision)} more Vision coins. Spare augments, weekly quests and challenges give them.`;
 function sheet(title, body) { $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; }
 const soon = (title, text) => sheet(title, `<p>${text}</p>`);
+/* The window under Gamemodes: how it is played, modifiers on or off, and below that the modes, or a look at the modifiers there are. */
+let peek = 'modes';
+function modesBody() {
+  const tile = (img, name, text, more = '', cls = '') => `<${more ? 'button' : 'div'} class="mode ${cls}" ${more}><img src="art/${img}.webp" alt=""><span><b>${name}</b><small>${text}</small></span>${cls === 'on' ? ico('check') : ''}</${more ? 'button' : 'div'}>`;
+  const list = peek === 'mods' ? Object.entries(Trinity.MODIFIERS).map(([id, m]) => tile('mod-' + id, m.name, m.text, '', 'modi')).join('')
+    : aram ? tile('mode-back', 'Random game mode', 'Random augments. A new game mode is drawn for every game.', '', 'on')
+    : Object.entries(Trinity.MODES).map(([id, m]) => !modeOpen(id) ? `<div class="mode shut" aria-disabled="true"><img src="art/mode-${id}.webp" alt=""><span><b>${m.name}</b><small>${m.text}</small></span><em>${ico('lock')}Level ${OPENS[id]}</em></div>` : tile(id === 'classic' ? 'mode-back' : 'mode-' + id, m.name, m.text, `data-mode="${id}" aria-pressed="${id === mode}"`, id === mode ? 'on' : '')).join('');
+  return `${twoWay()}<p class="two-text">${PLAY[modifier()][1]}</p>
+  ${Net.party && !Net.lead ? '' : `<button type="button" class="modswitch" role="switch" data-modson="${!modsOn}" aria-checked="${modsActive()}" ${reached(MODS_AT) ? '' : 'disabled'}><span><b>Modifiers</b><small>A wheel spins at the start of each game: 0 to 5 random modifiers.</small></span>${reached(MODS_AT) ? '<i></i>' : `<em>${ico('lock')}Level ${MODS_AT}</em>`}</button>`}
+  <div class="peek" role="group" aria-label="What to show">${[['modes', 'Mode'], ['mods', 'Modifiers']].map(([id, t]) => `<button type="button" data-peek="${id}" aria-pressed="${id === peek}">${t}</button>`).join('')}</div>${list}`;
+}
 const GO = {
   home() { show('home'); }, pass() { show('pass'); }, quests() { show('quests'); },
   xp() { sheet('How to earn XP', `<ul class="rulelist"><li>Time at the table: ${W.XP.minute} XP a minute, for up to ${W.XP.most} minutes a match. If nothing happens for more than a minute, the rest of that wait does not count.</li><li>Your place: ${W.XP.beaten} XP for every player you finish ahead of, and ${W.XP.win} more for a win.</li><li>Winning with all four 6s: ${num(W.FEATS.sixes.xp)} XP and ${W.FEATS.sixes.points} rank points extra.</li><li>Eliminations: ${W.FEATS.felled.xp} XP and ${W.FEATS.felled.points} rank points for every player you eliminate yourself. Eliminate everyone at a table of three or more, and you get ${num(W.FEATS.all.xp)} XP and ${W.FEATS.all.points} rank points on top.</li><li>Mayhem: ${num(W.XP.set)} XP extra when you win two games and take the set.</li><li>Weekly quests and challenges give the most, up to ${num(W.STEPS[2].xp)} XP at once.</li><li>Death Grip: ${W.GRIP.xp} XP and ${W.GRIP.coins} credits for every player you bring back. If you eliminated them yourself, ${W.GRIP.points} rank points as well.</li><li>An XP boost from the battle pass adds 50% to a match.</li></ul><p>All XP counts for both your level and the battle pass. A new tier opens every ${num(W.PASS.step)} XP.</p>`); }, profile() { show('profile'); }, looks() { show('profile'); tab = 'looks'; draw(); },
   play() { if (partyStop()) return; match = false; trial = null; TrinityHome.onplay(); }, trial() { trialSheet(); },
-  trystart() { if (aloneOnly()) return; store.set('trying', trying); match = false; trial = { ids: [...trying.ids], foes: trying.foes, mode: trying.mode }; $('sheet').close(); TrinityHome.onplay(SEATS.slice(0, trying.n).map(name => ({ name, level: 'medium' }))); }, setup() { TrinityHome.onsetup(); }, modes() { if (!leads()) return soon('The leader chooses', `${esc(leader())} picks the game mode for everyone in the party.`); sheet('Gamemodes', `<h3 class="mods">Modifiers</h3>${twoWay()}<p class="two-text">${PLAY[modifier()][1]}</p><h3 class="mods">Mode</h3>` + Object.entries(Trinity.MODES).map(([id, m]) => `<button class="mode ${id === mode ? 'on' : ''}" data-mode="${id}" aria-pressed="${id === mode}"><img src="${id === 'classic' ? 'cards/back.jpg' : `art/mode-${id}.webp`}" alt=""><span><b>${m.name}</b><small>${m.text}</small></span>${id === mode ? ico('check') : ''}</button>`).join('') ); },
+  trystart() { if (aloneOnly()) return; store.set('trying', trying); match = false; trial = { ids: [...trying.ids], foes: trying.foes, mode: trying.mode, mods: [...trying.mods] }; $('sheet').close(); TrinityHome.onplay(SEATS.slice(0, trying.n).map(name => ({ name, level: 'medium' }))); }, setup() { TrinityHome.onsetup(); }, modes() { if (!leads()) return soon('The leader chooses', `${esc(leader())} picks the game mode for everyone in the party.`); if (!$('sheet').open) peek = 'modes'; sheet('Gamemodes', modesBody()); },
   collection() { show('collection'); }, packs() { show('packs'); }, vision() { DO.coll('augments'); }, cards() { TrinityHome.oncards(); }, tournament() { show('tournament'); }, leaders() { show('leaders'); },
   register() { P.cup = { stage: 0, state: 'in', places: [] }; save(); TrinitySound?.play('laurels'); draw(); },
   cup() { if (aloneOnly()) return; const s = W.STAGES[P.cup.stage]; match = true; trial = null; TrinityHome.onplay(s.foes.map((level, i) => ({ name: W.RIVALS[P.cup.stage][i], level }))); },
@@ -682,8 +715,8 @@ function twice(what, e) {
 const DO = {
   person(name) { person(name); }, everyone() { everyone = !everyone; draw(); $('home').querySelector('.leaders .more')?.focus({ preventScroll: true }); },
   stage(id) { theatre(id); },
-  try(id) { const l = trying.ids, i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < TRY) l.push(id); else { TrinitySound?.play('no'); return; } if (l.includes(TrinityMayhem.BY.digger.id) && trying.n < 2) trying.n = 2; trialSheet(); $('sheet-body').querySelector(`.try-all [data-do="try:${id}"]`)?.focus({ preventScroll: true }); },
-  tryset(s) { const [k, v] = s.split('='); trying[k] = k === 'n' ? Math.max(+v, trying.ids.includes(TrinityMayhem.BY.digger.id) ? 2 : 1) : k === 'foes' ? v === 'true' : v; trialSheet(); $('sheet-body').querySelector(`[data-do="tryset:${s}"]`)?.focus({ preventScroll: true }); },
+  try(id) { const l = trying.ids, i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < TRY) l.push(id); else { TrinitySound?.play('no'); return; } trialSheet(); $('sheet-body').querySelector(`.try-all [data-do="try:${id}"]`)?.focus({ preventScroll: true }); },
+  tryset(s) { const [k, v] = s.split('='); trying[k] = k === 'n' ? +v : k === 'foes' ? v === 'true' : v; trialSheet(); $('sheet-body').querySelector(`[data-do="tryset:${s}"]`)?.focus({ preventScroll: true }); },
   puton(id) { if (!hasEffect(id)) return; putOn(id); draw(); $('home').querySelector(`[data-do="stage:${id}"]`)?.focus({ preventScroll: true }); },
   span(id) { span = id; draw(); },
   partylock(v) { if (!leads()) return; party.open = v === 'true'; keepParty(); if (Net.party) Net.set({ open: party.open }); draw(); $('home').querySelector(`[data-do="partylock:${v}"]`)?.focus({ preventScroll: true }); },
@@ -964,6 +997,9 @@ function press(e) {
   else if (d.do) { if (twice(d.do, e)) return; const k = d.do.indexOf(':'); DO[d.do.slice(0, k)](d.do.slice(k + 1)); }
   else if (d.tab) { tab = d.tab; draw(); $('home').querySelector('.main').scrollTop = 0; }
   else if (d.aug) { setMayhem(d.aug !== 'classic', d.aug === 'aram'); const s = b.closest('#sheet'); if (s) GO.modes(); (s || $('home')).querySelector(`[data-aug=${d.aug}]`)?.focus(); }
+  else if (d.modson) { setModsOn(d.modson === 'true'); GO.modes(); $('sheet-body').querySelector('.modswitch')?.focus({ preventScroll: true }); }
+  else if (d.peek) { peek = d.peek; const at = $('sheet').scrollTop; GO.modes(); $('sheet').scrollTop = at; $('sheet-body').querySelector(`[data-peek=${peek}]`)?.focus({ preventScroll: true }); }
+  else if (d.trymod) { trying.mods = trying.mods.includes(d.trymod) ? trying.mods.filter(x => x !== d.trymod) : [...trying.mods, d.trymod]; trialSheet(); $('sheet-body').querySelector(`[data-trymod=${d.trymod}]`)?.focus({ preventScroll: true }); }
   else if (d.mode) { setMode(d.mode); if (b.closest('#sheet')) $('sheet').close(); $('home').querySelector('.nowon')?.focus({ preventScroll: true }); }
   else if (d.slide) { slide = +d.slide; draw(); }
   else for (const kind of ['photo', 'border', 'banner']) if (d[kind]) wear(kind, d[kind]);
@@ -1050,7 +1086,7 @@ function result(ranking, set = false) {
   }
   const l = level().n, t = tier(P.best), pass = passNow();
   if (pass.tier > passWas.tier) news.push(`Battle pass tier ${pass.tier}`);
-  if (l > before.level) news.push(`Level ${l}`);
+  if (l > before.level) news.push(`Level ${l}`, ...opened(before.level, l));
   const free = gifts();
   if (free.length) { news.push(`${free.length} free augments for your collection`); tell(`Free augments: ${free.map(id => W.ALL.find(a => a.id === id).name).join(', ')}`); }
   if (t > before.tier) risen = { from: before.tier, to: t };
@@ -1175,24 +1211,24 @@ function dressAll(players) {
   const used = new Set([P.photo]), rest = Object.keys(PHOTOS);
   // Everyone wears their own, and nobody the same as somebody else at the table.
   return looks = players.map((p, i) => {
-    if (i === 0) return { name: P.name, banner: P.banner, photo: P.photo, border: P.border };
-    if (p.look) return { name: p.name, photo: PHOTOS[p.look.photo] || /^[a-z0-9-]+$/i.test(p.look.photo) ? p.look.photo : 'king', border: RANKS.some(r => r[0] === p.look.border) ? p.look.border : 'iron', banner: p.look.banner || 'first', rank: p.look.rank };
+    if (i === 0) return { name: P.name, title: P.title || '', banner: P.banner, photo: P.photo, border: P.border };
+    if (p.look) return { name: p.name, title: p.look.title || '', photo: PHOTOS[p.look.photo] || /^[a-z0-9-]+$/i.test(p.look.photo) ? p.look.photo : 'king', border: RANKS.some(r => r[0] === p.look.border) ? p.look.border : 'iron', banner: p.look.banner || 'first', rank: p.look.rank };
     const who = TrinityRoster.person(p.name), t = p.who?.tier, own = who || p.who, photo = wears(own, t ?? 3, rest[(i * 3 + P.games) % rest.length], used); used.add(photo);
-    const flags = BOT_FLAGS[t ?? 0]; return { name: p.name, photo, rank: t === undefined ? '' : rankOf(p.who), border: t === undefined ? BOT_LOOK[p.level][0] : RANKS[t][0], banner: t === undefined ? BOT_LOOK[p.level][1] : flags[p.name.length % flags.length] };
+    const flags = BOT_FLAGS[t ?? 0]; return { name: p.name, title: own?.title || '', photo, rank: t === undefined ? '' : rankOf(p.who), border: t === undefined ? BOT_LOOK[p.level][0] : RANKS[t][0], banner: t === undefined ? BOT_LOOK[p.level][1] : flags[p.name.length % flags.length] };
   });
 }
 /* The same looks at the table as on the loading screen before it. */
 function heroes(players) {
   if (looks.length !== players.length || players.some((p, i) => i && looks[i].name !== p.name)) dressAll(players);
-  return looks.map(l => ({ html: face(l.photo, l.border), rank: l.rank || RANKS.find(r => r[0] === l.border)?.[1] || '' }));
+  return looks.map(l => ({ html: face(l.photo, l.border), title: l.title, rank: l.rank || RANKS.find(r => r[0] === l.border)?.[1] || '' }));
 }
 async function load(players, enter) {      // enter: how the screen comes in, instead of the triangles
   seated = players.map(p => (p.person ? '' : p.name));      // no list of whom you met among friends
   const box = $('loading'), look = dressAll(players);
   const n = look.length, W = innerWidth, H = innerHeight, tall = W < 760, scale = Math.max(W / 1305, H / 765), logo = (H - 765 * scale) * .2 + 268 * scale;
   const cols = tall && n > 3 ? Math.ceil(n / 2) : n, lines = Math.ceil(n / cols), room = H - logo - 40, gap = tall ? 12 : Math.min(40, W * .025);
-  const w = Math.min(tall ? 124 : 168, (W - 32 - gap * (cols - 1)) / cols, (room / lines - 40) / 3.1);
-  box.innerHTML = `<img class="view" src="art/loading.webp" alt=""><div class="team" style="top:${logo}px;--w:${w}px;gap:${tall ? 6 : 10}px ${gap}px;grid-template-columns:repeat(${cols},${w}px)">${look.map((l, i) => `<figure>${banner(l.banner, l.photo, l.border)}<figcaption>${esc(l.name)}</figcaption></figure>`).join('')}</div><i class="line"><i></i></i>`;
+  const w = Math.min(tall ? 124 : 168, (W - 32 - gap * (cols - 1)) / cols, (room / lines - 12) / 3.1);
+  box.innerHTML = `<img class="view" src="art/loading.webp" alt=""><div class="team" style="top:${logo}px;--w:${w}px;gap:${tall ? 6 : 10}px ${gap}px;grid-template-columns:repeat(${cols},${w}px)">${look.map((l, i) => `<figure>${banner(l.banner, l.photo, l.border)}<figcaption><b>${esc(l.name)}</b>${l.title ? `<small>${esc(l.title)}</small>` : ''}</figcaption></figure>`).join('')}</div><i class="line"><i></i></i>`;
   const view = box.querySelector('.view'), figs = [...box.querySelectorAll('figure')], line = box.querySelector('.line i');
   await Promise.all([...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
   figs.forEach(f => { f.style.visibility = 'hidden'; }); line.parentNode.style.visibility = 'hidden';
@@ -1262,8 +1298,9 @@ window.TrinityHome = {
   risen() { const r = risen; risen = null; return r && { photo: `art/avatar-${P.photo}.webp`, from: rankArt(r.from), to: rankArt(r.to) }; }, rankArt,
   partyStop, leads, sat() { match = false; trial = null; }, guests: () => [], onquit() {}, onplay() {}, onsetup() {}, oncards() {}, ondress() {}, async onstage() {}, offstage() {},
   worn: slot => wearing(slot), tokenArt: () => tokenPic(P.token), ghost: () => face('knight', 'silver'),
-  augments: () => Object.keys(P.augs), get trial() { return trial; }, get mode() { return Net.table ? Net.table.mode : match ? 'classic' : trial ? trial.mode : mode; }, get mayhem() { return Net.table ? Net.table.mayhem : !!trial || !match && mayhem; }, get aram() { return Net.table ? Net.table.aram : !trial && !match && mayhem && aram; }, setMayhem, modeTitle, get cup() { return match; }, setMode(id) { match = false; trial = null; setMode(id); },
+  augments: () => Object.keys(P.augs), get trial() { return trial; }, get mode() { return Net.table ? Net.table.mode : match ? 'classic' : trial ? trial.mode : mayhem && aram ? rolled || 'classic' : mode; }, get picked() { return mode; }, get drawsMode() { return !Net.table && !match && !trial && mayhem && aram; }, rollMode, get mods() { return trial && !Net.table && !match ? trial.mods : []; }, get modsOn() { return modsActive(); }, setModsOn, modeOpen, opensAt: id => OPENS[id] || 1, get aramAt() { return reached(ARAM_AT) ? 0 : ARAM_AT; }, get modsAt() { return reached(MODS_AT) ? 0 : MODS_AT; }, get rollMods() { return !Net.table && !match && !trial && modsActive(); }, get mayhem() { return Net.table ? Net.table.mayhem : !!trial || !match && mayhem; }, get aram() { return Net.table ? Net.table.aram : !trial && !match && mayhem && aram; }, setMayhem, modeTitle, get cup() { return match; }, setMode(id) { match = false; trial = null; setMode(id); },
 };
+TrinityAccount.ui = { sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
 $('home').addEventListener('click', press);
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); else press(e); });
 $('opening').addEventListener('cancel', e => { if ($('open-box').querySelector('.goods:disabled, [data-x=take]')) e.preventDefault(); });

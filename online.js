@@ -1,9 +1,9 @@
 /* The line between this browser and the party on the server (online/room.js). It is only open where the page says there is a
-   server: <meta name="trinity-online" content="/party">. Everywhere else TrinityOnline.on is false, and the game is as it always was.
+   server: <meta name="trinity-server" content="https://...">. Everywhere else TrinityOnline.on is false, and the game is as it always was.
    home.js draws the party, ui.js plays the games; both hang their own functions on this object. */
 window.TrinityOnline = (() => {
 'use strict';
-const where = document.querySelector('meta[name="trinity-online"]')?.content, on = !!where && location.protocol !== 'file:' && 'WebSocket' in window;
+const where = document.querySelector('meta[name="trinity-server"]')?.content.replace(/\/$/, ''), on = !!where && location.protocol !== 'file:' && 'WebSocket' in window;
 const keep = { get(k) { try { return sessionStorage.getItem('trinity.' + k); } catch { return null; } }, set(k, v) { try { if (v) sessionStorage.setItem('trinity.' + k, v); else sessionStorage.removeItem('trinity.' + k); } catch { /* private window */ } } };
 /* Who this window is, so that it finds its place again after the connection was lost or the page was loaded again. */
 let key = keep.get('key'); if (!key) keep.set('key', key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''));
@@ -33,7 +33,7 @@ function drop() { if (table) { table.dead = true; table.wake?.(); } table = null
 function hang() { clearTimeout(again); const w = ws; ws = null; wanted = null; drop(); api.party = null; api.state = 'off'; if (w) { w.onclose = w.onmessage = null; w.close(); } }
 function end(text) { hang(); keep.set('party', ''); api.onend(text); api.onparty(); }
 function dial() {
-  clearTimeout(again); const w = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + where);
+  clearTimeout(again); const w = ws = new WebSocket(where.replace(/^http/, 'ws') + '/party' + (wanted.code ? '?code=' + encodeURIComponent(wanted.code) : ''));
   w.onopen = () => { send({ t: 'hello', key, code: wanted.code, ...api.me() }); };
   w.onmessage = e => { if (w === ws) got(JSON.parse(e.data)); };
   w.onclose = () => {

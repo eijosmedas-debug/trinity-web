@@ -7,12 +7,12 @@
 const node = typeof module !== 'undefined' && module.exports, T = node ? require('./engine.js') : root.Trinity;
 
 /* Numbers under these names are places at the table, and turned so that you are 0. */
-const SEAT = new Set(['p', 'i', 'by', 'at', 'target', 'felled', 'loser', 'a', 'b', 'from', 'to', 'turn', 'resume', 'victor', 'digger', 'surge']);
+const SEAT = new Set(['p', 'i', 'by', 'at', 'target', 'felled', 'loser', 'a', 'b', 'from', 'to', 'turn', 'resume', 'victor', 'digger', 'sent', 'next', 'lastFoe']);
 const SEATS = new Set(['who', 'lost', 'low', 'played']);        // lists of places
 const PER_SEAT = new Set(['chosen', 'gained']);                 // lists with something for each place, in order
 /* What stays in the room: how it works inside, and what nobody is told. */
 const PRIVATE = new Set(['emit', 'sleep', 'random', 'players', 'shuffle', 'base', 'pool', 'trial', 'early', 'stuck', 'past', 'why', 'whyNot', 'stale', 'dead', 'tries', 'shots']);
-const PRIVATE_P = new Set(['agent', 'name', 'i', 'offer', 'chosen', 'hand', 'mute']);
+const PRIVATE_P = new Set(['agent', 'name', 'i', 'offer', 'chosen', 'hand', 'mute', 'human']);
 const SHOWN = new Set(['play', 'roulette', 'turned', 'stakes']);      // these turn the cards up for everyone
 
 class View {
@@ -38,6 +38,7 @@ class View {
     yield* me.hand;
     for (const p of g.piles) yield* p.cards;
     if (me.phantom) yield me.phantom;
+    if (me.reserve) yield* me.reserve;
     for (const l of g.loans || []) if (l.by === this.seat && l.at === this.seat) yield* l.cards;
   }
   /* The game shuffled these: whatever was known about where they are is gone. */
@@ -98,7 +99,7 @@ class View {
     const open = name === 'order' ? args[0] : [], st = this.state(open);
     return { ask: name, a: args.map(a => this.pack(a)), ...st };
   }
-  all() { this.sent.clear(); const st = this.state(); delete st.sw; return st; }
+  all() { const was = [...this.sent.keys()]; this.sent.clear(); const st = this.state(), gone = was.filter(k => !this.sent.has(k)); delete st.sw; return { ...st, ...(gone.length && { gone }) }; }
   /* What a browser answers. Anything may come in: only what it can mean is let through. */
   read(v, deep = 0) {
     if (v === null || v === undefined || deep > 4) return null;

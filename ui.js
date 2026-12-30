@@ -39,11 +39,19 @@ const HELP = [
 const striking = () => !!(game || Trinity.MODES[TrinityHome.mode]).rules.strike;
 const ruled = () => (game || Trinity.MODES[TrinityHome.mode]).rules, royal = () => !!ruled().royale, halves = () => !!(game?.halving ? game.halving() : ruled().halves);
 /* What the cards do differently in Battle Royale and Domination. */
-const helpText = n => (n === 3 && striking() ? 'The next player takes the whole discard pile, or answers with a 3 and sends it on.'
+const helpText = n => (twist(n) && !(n === 2 && halves()) ? twist(n).help : n === 3 && striking() ? 'The next player takes the whole discard pile, or answers with a 3 and sends it on.'
   : n === 2 && halves() ? 'Swap hands with an enemy, once for each 2 played. You take their whole hand, keep half of yours (rounded up), and choose the cards you give away.'
   : !royal() ? HELP[n] : { 0: HELP[0].replace('All four suits in one turn', 'Four 0s in one turn, in any colours'), 2: HELP[2] + ' If it was your last card you take their hand, and they draw a card.', 6: HELP[6].replace('All four suits in one turn', 'Four 6s in one turn, in any colours'), 11: HELP[11].replace('Two 11s of the same suit', 'Any two 11s') + ' The winner takes the cards.' }[n] || HELP[n]);
+/* What the cards do in the other modes, on the card itself, in the guide and in the tip. */
+const TWIST = {
+  betrayer: { n: 0, cap: 'Discard an enemy card', help: 'Discard a random card from an enemy hand. Nobody gets new cards for it: take their last card and they are eliminated. All four suits in one turn: eliminate a player.', tip: k => (k === 1 ? 'Discard 1 card from an enemy. Their last one eliminates them' : `Discard ${k} cards from enemies. A last card eliminates`) },
+  reload: { n: 2, cap: 'Discard hand, take theirs', help: 'Discard your hand and take the hand of an enemy, once for each 2 played. They draw 8 new cards.', tip: k => (k === 1 ? 'Discard your hand and take an enemy’s. They draw 8' : `Discard your hand and take an enemy’s, ${k} times`) },
+  arms: { n: 7, cap: 'Next discards 2', help: 'Next player discards 2, or answers with a 7 and passes on 2 more. With no card left after it they are eliminated.', tip: k => `Next player discards ${2 * k}, unless they have a 7` },
+  double: { n: 2, cap: 'Swap, discard half of yours', help: 'Swap hands with an enemy, once for each 2 played. Half of the hand you give away is discarded first, rounded down, and you choose which cards.', tip: k => (k === 1 ? 'Swap hands with an enemy, and discard half of the hand you give' : `Swap hands ${k} times, and discard half of the hand you give each time`) },
+};
+const twist = n => { const r = ruled(); return Object.keys(TWIST).map(k => (r[k] && TWIST[k].n === n ? TWIST[k] : null)).find(Boolean); };
 const AFRESH = 'The duel starts over: 3 turns each, and you get the last one';
-const caption = n => (n === 3 && striking() ? 'Next takes discard pile' : n === 2 && halves() ? 'Swap, keep half of yours' : n === 11 && game?.has(game.players[0], 'stakes') ? 'Pair of 11s: lowest card is out' : n === 11 && royal() ? 'Any pair: duel' : n === 8 && game?.single ? (game.opponents(0).some(p => game.unskippable(p)) ? 'No new turn' : 'New turn for you') : CAPTION[n]);
+const caption = n => (twist(n) && !(n === 2 && halves()) ? twist(n).cap : n === 3 && striking() ? 'Next takes discard pile' : n === 2 && halves() ? 'Swap, keep half of yours' : n === 11 && game?.has(game.players[0], 'stakes') ? 'Pair of 11s: lowest card is out' : n === 11 && royal() ? 'Any pair: duel' : n === 8 && game?.single ? (game.opponents(0).some(p => game.unskippable(p)) ? 'No new turn' : 'New turn for you') : CAPTION[n]);
 const owing = () => (act ? act.owes : game.strike ? game.discard.length : game.penalty(game.players[owes ?? 0]));      // cards on their way to whoever has to answer
 /* Where `k` 8s take the turn: round among the others, never counting on yourself. */
 function skips(k) {
@@ -61,6 +69,7 @@ function effectText(n, k, quad) {
   if (royal() && n === 0 && quad) return 'Four 0s: eliminate a player and take their cards!';
   if (royal() && n === 6 && quad) return 'Four 6s: you win!';
   if (royal() && n === 11 && k > 1) return game.duel && !game.duel.final ? AFRESH : 'Duel an enemy. The winner takes the cards';
+  if (twist(n) && !quad && !(n === 2 && halves())) return twist(n).tip(k);
   if (halves() && n === 2) return (k === 1 ? 'Swap hands with an enemy' : `Swap hands ${k} times`) + ', and keep half of your own';
   if (n === 11 && k > 1 && game.duel && !game.duel.final) return `If two share a suit: ${AFRESH[0].toLowerCase()}${AFRESH.slice(1)}`;
   const t = (one, many) => (k === 1 ? one : many);
@@ -88,6 +97,7 @@ let shownDir = 1;            // the side of the turn token that is up
 let owes = null;            // who the growing 7 penalty is waiting for
 let crowned = false;         // the crown has just been shown, so the win needs no second title
 const burning = new Set();   // cards on fire stay where they are until they rise again
+const veiled = new Set();    // cards of a pile in play that lie face down in it, after Highway
 const iced = new Set();      // players frozen while two others duel
 let burnNext = [];           // cards clicked for a 5 while the one before is still burning
 let moreToBurn = false;      // your next card for a 5 can be picked while this one burns
@@ -337,8 +347,8 @@ function metrics() {
   return { W, H, phone, bar, h, w, ph, pw, roof: up ? T - (phone ? 28 : 38) : 8, sh, sw: sh * .64, fold, cy, over: ts / 2 + gap + pw / 2, under: ts / 2 + gap + sh / 2, col: ts / 2 + ph / 2 + (phone ? 8 : 26), ts, high, low: high + all };
 }
 
-/* While you pick a card for a 0, the hands you can pick from come to the middle and lie spread out, each in
-   its own part of the table: as large as fits, with every card in full view. The plan is
+/* While you pick a card for a 0, the hands you can pick from come to the middle, each in its own part of
+   the table: the cards lie over each other, as large as fits, and the number of them stands beside the name. The plan is
    made once and holds until you are done, so that nothing changes size between two picks. */
 let plan = null;
 function pickPlan(m, foes, seats) {
@@ -346,16 +356,16 @@ function pickPlan(m, foes, seats) {
   if (plan?.key === key) return plan;
   const wide = m.W >= 1180, sides = wide && seats.some(s => s.side), tops = seats.some(s => !s.side), top = fan.top || m.H - m.bar - m.h - 8;
   const x0 = sides ? 198 : 8, y0 = (tops ? m.phone ? 134 : wide ? 104 : 150 : 62), wd = m.W - 2 * x0, ht = top - (m.phone ? 84 : 96) - y0, TAG = 27;
-  const order = [...foes].sort((a, b) => seats[a.i - 1].x - seats[b.i - 1].x), most = Math.max(1, ...foes.map(p => p.hand.length), swapping ? me().hand.length - 1 : 0), n = Math.max(1, order.length), least = m.phone ? .86 : 1.04;
+  const order = [...foes].sort((a, b) => seats[a.i - 1].x - seats[b.i - 1].x), most = Math.max(1, ...foes.map(p => p.hand.length), swapping ? me().hand.length - 1 : 0), n = Math.max(1, order.length), least = w => Math.max(14, w * .2);      // least: what must show of a card to hit it
   let best = null;
   for (let C = n; C >= 1; C--) {
     const R = Math.ceil(n / C), cw = wd / C, ch = ht / R - TAG;
     if (swapping && cw < 112 && C > 1) continue;      // room for the name and the number of cards
     for (let h = Math.min(m.phone ? 128 : 190, m.H * .24); h >= 40; h -= 2) {
-      const w = h * .64, cols = 1 + Math.floor((cw - 14 - w) / (w * least)), rows = Math.ceil(most / Math.max(1, cols));
-      if (h > 42 && (cw - 14 < w || rows * (h + 7) > ch)) continue;
-      if (!best || h > best.h + 1) best = { C, R, cw, ch, h, w, cols: Math.max(2, cols) };
-      break;
+      const w = h * .64, cols = 1 + Math.floor((cw - 14 - w) / least(w)), rows = Math.ceil(most / Math.max(1, cols));
+      if (h > 42 && (cw - 14 < w || h * (1 + (rows - 1) * .5) + 7 > ch)) continue;
+      const worth = h * (1 - .1 * Math.min(4, rows - 1));      // rather a little smaller than in many rows
+      if (!best || worth > best.worth + 1) best = { worth, C, R, cw, ch, h, w, cols: Math.max(2, cols) };
     }
   }
   return plan = { key, most, ...best, x0, y0, TAG, end: y0 + ht, cell: new Map(order.map((p, i) => { const r = Math.floor(i / best.C), inRow = Math.min(best.C, n - r * best.C); return [p.i, { x: x0 + wd * ((i % best.C) + .5) / inRow, y: y0 + (ht / best.R) * r + TAG }]; })) };
@@ -406,12 +416,13 @@ function layout() {
   for (const k of ['draw', 'discard']) heaps[k].forEach((c, i) => {
     place(c, pos[k].x, pos[k].y + level(k, i), k === 'draw' ? m.sh / m.h : ps, k === 'draw' ? 0 : 90, i + 1, false, !seen(k, i) ? 'buried' : mayDraw && (k === source || both) && i === heaps[k].length - 1 ? 'drawable' : '');
   });
+  for (const id of veiled) if (!game.piles.some(p => p.cards.some(c => c.id === id))) veiled.delete(id);
   game.piles.forEach((pile, k) => {
     const off = game.active !== null && game.active !== k;
     pile.cards.forEach((c, i) => {
       const d = pile.cards.length - 1 - i;
       const jitter = i === 0 ? 0 : ((c.id.charCodeAt(1) * 7 + c.n * 13 + i * 5) % 9) - 4;
-      place(c, pos['pile' + k].x + (d ? jitter * .5 : 0), pos['pile' + k].y + level('pile' + k, i), ps, (off ? 90 : 0) + (d ? jitter * .8 : 0), i + 1, starters,
+      place(c, pos['pile' + k].x + (d ? jitter * .5 : 0), pos['pile' + k].y + level('pile' + k, i), ps, (off ? 90 : 0) + (d ? jitter * .8 : 0), i + 1, starters && !veiled.has(c.id),
         (!seen('pile' + k, i) ? 'buried' : off ? 'dim' : ''));
     });
     const s = $('spot-pile' + k);
@@ -420,7 +431,7 @@ function layout() {
     const num = s.querySelector('.count'), was = num.textContent; num.classList.toggle('zero', !pile.cards.length);
     num.innerHTML = plural(pile.cards.length, 'card').replace(/ .*/, '<i>$&</i>');
     if (was && was !== num.textContent && !calm.matches) num.animate({ scale: [1.35, 1] }, 260);
-    s.style.setProperty('--c', pile.color ? `var(--${pile.color})` : 'var(--tan)');
+    s.style.setProperty('--c', pile.color && !veiled.has(game.top(pile)?.id) ? `var(--${pile.color})` : 'var(--tan)');
   });
 
   // Opponent hands
@@ -438,14 +449,14 @@ function layout() {
     seat.style.top = s.y + 'px';
     seat.classList.toggle('flat', flat); seat.classList.toggle('slim', slim); seat.classList.toggle('side', side); seat.classList.toggle('many', m.phone && seats.length > 4);
     if (flat) seat.style.setProperty('--hx', turn * (broad + hero) / 2 + 'px');
-    const y = s.y + (m.phone ? game.active !== null && game.turnsLeft(p.i) !== null ? 98 : 84 : flat ? 44 : 78) + fold / 2 + 6;
+    const y = s.y + (m.phone ? game.active !== null && game.turnsLeft(p.i) !== null ? 102 : 88 : flat ? 44 : 78) + fold / 2 + 6;
     if (large) {
-      const q = stage.cell.get(p.i), rows = Math.max(1, Math.ceil(n / stage.cols)), per = Math.max(1, Math.ceil(n / rows)), dx = per > 1 ? Math.min(stage.w + 18, (stage.cw - 14 - stage.w) / (per - 1)) : 0, dy = rows > 1 ? Math.min(stage.h + 12, (stage.ch - stage.h) / (rows - 1)) : 0;
-      const deep = swapping ? Math.ceil(stage.most / stage.cols) : rows, y0 = q.y + Math.max(0, (stage.ch - stage.h - (deep > 1 ? Math.min(stage.h + 12, (stage.ch - stage.h) / (deep - 1)) : 0) * (deep - 1)) * .3), can = waiting?.kind === 'zero' && waiting.options.includes(p);
+      const q = stage.cell.get(p.i), rows = Math.max(1, Math.ceil(n / stage.cols)), per = Math.max(1, Math.ceil(n / rows)), lap = k => (k > 1 ? Math.min(stage.h * .52, (stage.ch - stage.h) / (k - 1)) : 0), dx = per > 1 ? Math.min(stage.w * .36, (stage.cw - 14 - stage.w) / (per - 1)) : 0, dy = lap(rows);
+      const deep = swapping ? Math.ceil(stage.most / stage.cols) : rows, y0 = q.y + Math.max(0, (stage.ch - stage.h - lap(deep) * (deep - 1)) * .3), can = waiting?.kind === 'zero' && waiting.options.includes(p);
       if (swapping) {      // the whole hand is one button
         const w = Math.min(stage.cw - 4, Math.max(m.phone ? 104 : 168, (per - 1) * dx + stage.w + 26)), ask = waiting?.kind === 'target' && waiting.options.includes(p), over = handWhy === 'swap' && n > game.limitOf(me()), rival = game.duel && !game.duel.final && !m.phone && game.opponents(0)[0] === p;
-        tags.push(`<button type="button" class="zone${waiting?.kind === 'target' && !ask ? ' no' : ''}" data-p="${p.i}" ${ask ? '' : 'disabled'} style="left:${q.x}px;top:${y0 - 31}px;width:${w}px;height:${n ? 31 + stage.h + dy * (rows - 1) + 10 : 31 + Math.min((stage.ch - 60) / 1.5, m.phone ? 62 : 104) * 1.5 + 44}px" aria-label="${handWhy === 'swap' ? 'Swap with' : 'New hand for'} ${p.name}, ${plural(n, 'card')}${rival ? ', in the duel' : ''}"><span>${p.name}${n ? ` <b class="${over ? 'over' : ''}">${plural(n, 'card')}${rival ? ', in the duel' : ''}</b>` : ''}</span>${n ? '' : `<i class="bare" style="--f:${Math.min((stage.ch - 60) / 1.5, m.phone ? 62 : 104)}px">${heroes[p.i].html}</i><strong>Zero cards</strong>`}</button>`);
-      } else tags.push(`<span style="left:${q.x}px;top:${y0 - 27}px">${p.name}</span>`);
+        tags.push(`<button type="button" class="zone${waiting?.kind === 'target' && !ask ? ' no' : ''}" data-p="${p.i}" ${ask ? '' : 'disabled'} style="left:${q.x}px;top:${y0 - 31}px;width:${w}px;height:${n ? 31 + stage.h + dy * (rows - 1) + 10 : 31 + Math.min((stage.ch - 60) / 1.5, m.phone ? 62 : 104) * 1.5 + 44}px" aria-label="${handWhy === 'swap' ? 'Swap with' : 'New hand for'} ${p.name}, ${plural(n, 'card')}${rival ? ', in the duel' : ''}"><span>${p.name}${n ? ` <b class="${over ? 'over' : ''}">${n}</b>${rival ? '<small>in the duel</small>' : ''}` : ''}</span>${n ? '' : `<i class="bare" style="--f:${Math.min((stage.ch - 60) / 1.5, m.phone ? 62 : 104)}px">${heroes[p.i].html}</i><strong>Zero cards</strong>`}</button>`);
+      } else tags.push(`<span style="left:${q.x}px;top:${y0 - 31}px">${p.name} <b>${n}</b></span>`);
       p.hand.forEach((c, i) => {
         const r = Math.floor(i / per), inRow = Math.min(per, n - r * per);
         place(c, q.x + (i % per - (inRow - 1) / 2) * dx, y0 + stage.h / 2 + r * dy, stage.h / m.h, 0, 200 + i, false, 'spread' + (can ? ' pickable' + (hover === c.id ? ' hot' : '') : ''));
@@ -461,7 +472,7 @@ function layout() {
     seat.classList.toggle('keeper', bound && !!game.lock && game.lock.by === p.i);
     count(seat, p.status === 'active' ? n - (stream.size ? p.hand.filter(c => stream.has(c.id)).length : 0) : '');
     seat.querySelector('small').textContent = p.status === 'finished' ? `Finished ${ordinal(game.finished.indexOf(p) + 1)}`
-      : p.status === 'eliminated' ? 'Eliminated' : LEVELS[p.agent.level]?.label || heroes[p.i]?.rank || '';
+      : p.status === 'eliminated' ? 'Eliminated' : '';      // the rank is on the border, and in the words over the hero
     seat.classList.toggle('turn', game.turn === p.i && !game.over);
     seat.classList.toggle('duel', !!game.duel && p.status === 'active' && (!!game.duel.final || game.duel.a === p.i || game.duel.b === p.i));
     seat.classList.toggle('gone', p.status !== 'active');
@@ -599,6 +610,7 @@ function layout() {
   }
   $('n-draw').textContent = game.draw.filter(c => !burning.has(c.id)).length;
   $('n-discard').textContent = game.discard.length;
+  { const e = document.querySelector('#mod-names [data-mod=digger] small'), t = e && game.digger >= 0 && game.active !== null && !game.over && game.digging() ? game.digger ? `with ${nameOf(game.digger)}` : 'with you' : ''; if (e && e.textContent !== t) e.textContent = t; }
   $('token').style.cssText = `left:${cx}px;top:${m.cy}px;width:${m.ts}px;height:${m.ts}px`;
   $('center').classList.toggle('tight', !m.phone && m.ph < 150);
   drawBoard(m, pos);
@@ -632,7 +644,7 @@ function layout() {
   // Always there when you may pass. It lights up when nothing in your hand can be played.
   $('pass-up').hidden = !resting && !(waiting?.kind === 'turn' && !game.due); $('pass-up').classList.toggle('offer', stuck || resting); $('pass-up').children[1].textContent = resting ? 'End turn' : 'Pass';
   document.body.classList.toggle('answering', answering);
-  if (answering) $('pay').textContent = game.strike ? `Take the discard pile (${owing()}) and play` : owing() ? `Draw the penalty (${owing()}) and play` : 'Nothing to draw: play on';
+  if (answering) $('pay').textContent = game.strike ? `Take the discard pile (${owing()}) and play` : owing() ? game.rules.arms ? `Discard ${owing()} and play` : `Draw the penalty (${owing()}) and play` : 'Nothing to draw: play on';
   $('pay').style.top = top - 52 - clear - (m.phone && MX.on() ? MX.below(m) + 34 : 0) + 'px';
   you.classList.toggle('away', m.phone && MX.on() && answering);
   // Right above the count of your cards, so that it never hides one.
@@ -654,14 +666,14 @@ function layout() {
   $('bind').style.cssText = `top:${m.cy}px;--a:${Math.atan2(m.H * 0.45, m.W / 2)}rad`;
   const rest = lockSpot(m);
   $('padlock').style.cssText = `left:${rest.x}px;top:${rest.y}px;width:${rest.size}px;height:${rest.size}px`;
-  const col = game.active !== null && (game.pile().color || game.lock?.color), box = $('color');
+  const col = game.active !== null && !veiled.has(game.top()?.id) && (game.pile().color || game.lock?.color), box = $('color');
   // Beside the pile in play, on its outer side; on a phone right under it.
   const live = pos['pile' + (game.active ?? 0)];
   box.className = game.active === null ? '' : m.phone ? 'c-below' : game.active ? 'c-right' : 'c-left';
   box.style.left = (m.phone ? live.x : live.x + (game.active ? 1 : -1) * (m.ph / 2 + 34)) + 'px';
   box.style.top = m.cy + (m.phone ? m.ph / 2 + 21 : 4) + 'px';
   box.style.setProperty('--c', col ? `var(--${col})` : 'var(--ink)');
-  let text = game.active === null ? '' : col ? suitIcon(col) + SUIT_NAME[col] + (game.lock && game.lock.color === col ? ' locked' : '') : 'Any card';
+  let text = game.active === null || veiled.has(game.top()?.id) ? '' : col ? suitIcon(col) + SUIT_NAME[col] + (game.lock && game.lock.color === col ? ' locked' : '') : 'Any card';
   // How far a 6 or 0 has come towards all four suits this turn.
   const topN = game.active === null ? null : (holding ? holding.cards[0] : game.top(game.pile())).n, far = n => game.turnSuits?.[n]?.size || 0;
   // It stays while 8s keep the turn going, also with another card on top.
@@ -749,13 +761,14 @@ function count(seat, n) {
 }
 let heroes = [];             // each player's portrait in the border of their rank
 function makeSeats() {
-  $('seats').innerHTML = `<div class="seat" id="seat0"><div><strong>You</strong>${KEY}</div><small></small><span class="n"></span><em class="turns" hidden></em></div>`;
+  $('seats').innerHTML = `<div class="seat" id="seat0"><div><strong>You</strong>${KEY}<span class="worn"></span></div><small></small><span class="n"></span><em class="turns" hidden></em></div>`;
   const looks = heroes = TrinityHome.heroes(game.players.map(p => ({ name: p.name, level: p.agent.level, who: p.agent.who })));
+  $('seat0').querySelector('.worn').textContent = looks[0].title || '';
   for (const p of game.players.slice(1)) {
     const b = document.createElement('button');
     b.className = 'seat'; b.id = 'seat' + p.i; b.type = 'button'; b.disabled = true;
-    b.innerHTML = `<i class="hero" title="${looks[p.i].rank}${p.agent.person ? '" data-none="' : TrinityRoster.person(p.name) ? `, ${TrinityRoster.STYLE[TrinityRoster.person(p.name).style].name}` : ''}. Click for their profile">${looks[p.i].html}</i><div><strong></strong>${KEY}</div><small></small><span class="n"></span><em class="turns" hidden></em>`;
-    b.querySelector('strong').textContent = p.name;
+    b.innerHTML = `<i class="hero" title="${looks[p.i].rank}${p.agent.person ? '" data-none="' : TrinityRoster.person(p.name) ? `, ${TrinityRoster.STYLE[TrinityRoster.person(p.name).style].name}` : ''}. Click for their profile">${looks[p.i].html}</i><div><strong></strong>${KEY}<span class="worn"></span></div><small></small><span class="n"></span><em class="turns" hidden></em>`;
+    b.querySelector('strong').textContent = p.name; b.querySelector('.worn').textContent = looks[p.i].title || '';
     b.addEventListener('click', () => { if (waiting?.kind === 'target' && waiting.options.includes(p)) answer(p); });
     $('seats').append(b);
   }
@@ -943,7 +956,7 @@ function tip(bad) {
   if (!waiting) { t.textContent = game && game.active !== null && !game.over && me().status === 'active' && game.turn !== 0 ? `${nameOf(game.turn)} is playing.` : ''; return; }
   t.textContent = {
     race: starts() ? `You start. Play any card, on either pile.${early() ? ' You can draw a card first.' : ''}` : 'Go! Play a card with the same number as either pile.',
-    turn: game.due && fatal() ? `${answers() ? `Play a ${game.strike ? 3 : 7} to send ${game.strike ? 'the discard pile' : 'the penalty'} on` : 'Use an augment'}. Taking ${plural(owing(), 'card')} would eliminate you.` : game.strike ? `Play a 3 to send it on, or take the discard pile (${owing()}) and then play.` : game.pending ? `${me().hand.some(c => game.canPlay(me(), [c])) ? `Play a 7 to pass on ${game.pending + 2}, or draw` : 'Use an augment, or draw'} ${plural(owing(), 'card')} and then play.` : playableNow().size
+    turn: game.due && fatal() ? `${answers() ? `Play a ${game.strike ? 3 : 7} to send ${game.strike ? 'the discard pile' : 'the penalty'} on` : 'Use an augment'}. ${game.pending && game.rules.arms ? 'Discarding' : 'Taking'} ${plural(owing(), 'card')} would eliminate you.` : game.strike ? `Play a 3 to send it on, or take the discard pile (${owing()}) and then play.` : game.pending ? `${me().hand.some(c => game.canPlay(me(), [c])) ? `Play a 7 to pass on ${game.pending + 2}, or draw` : 'Use an augment, or draw'} ${plural(owing(), 'card')} and then play.` : playableNow().size
       ? innerWidth < 760 ? 'Your turn. Drag a card to the pile, or double-tap it. Equal numbers can go together.' : 'Your turn. Drag a card towards the pile, or double-click it. Pick several with the same number to play them together.' : game.drewThisTurn ? 'Nothing fits. Pass the turn.' : full() ? 'Nothing fits. One more card eliminates you, so pass.' : 'Nothing fits. Draw a card or pass.',
     rest: `${game.loans?.some(l => l.by === 0) ? 'Your hand is laid aside.' : 'You have played.'} ${[game.mayDraw() && !full() && 'Draw a card', game.mayUse(me()) && 'use an augment'].filter(Boolean).join(' or ').replace(/^u/, 'U')}, or end your turn.`,
     discard: `Click a card in your hand, or pull it up a little, to discard it${waiting.left > 1 ? `: ${waiting.left} to go` : ''}.`,
@@ -1435,7 +1448,7 @@ addEventListener('pointercancel', e => { pull = null; if (drag && e.pointerId ==
    can not take them by mistake either. With only an augment to use, the button in the bar stays, as you may not want to use it. */
 /* First Strike: you start with any card, and may draw the card of the round before it. */
 const starts = () => waiting?.kind === 'race' && !!game.has?.(me(), 'first'), early = () => waiting?.kind === 'race' && game.mayEarly(me());
-const fatal = () => me().hand.length + owing() > game.limitOf(me());
+const fatal = () => game.pending && game.rules.arms ? owing() >= me().hand.length : me().hand.length + owing() > game.limitOf(me());
 const answers = () => game.due && me().hand.some(c => game.canPlay(me(), [c]));
 const full = () => me().hand.length >= game.limitOf(me());      // one more card and you are out
 function drawOne(from) {
@@ -1619,9 +1632,9 @@ const human = {
     return need('target', { options }).then(x => { if (x) tally.used(); else tally.hide(); return x; });
   },
   /* Domination: which half goes to the other player. The hands in the middle make room for yours meanwhile. */
-  async give(g, p, n, { to }) {
+  async give(g, p, n, { to, waste }) {
     const was = swapping; swapping = null; layout();
-    const got = await human.cards(g, p, { why: 'give', min: n, max: n, from: [...p.hand], to });
+    const got = await human.cards(g, p, { why: 'give', min: n, max: n, from: [...p.hand], to, waste });
     swapping = was; return got;
   },
   color(g, p, { locks, cancel }) {
@@ -1770,7 +1783,7 @@ FX.next.whirl = async c => {
   if (!c.live()) return end();
   await c.smash(picture, () => { c.box.textContent = ''; end(); });
 };
-/* Death Grip: somebody is back. Light from the ground lifts them up, or what you have bought in the store;
+/* Death Grip: somebody is back. A violet storm brings them, or what you have bought in the store;
    and the cards that come next come the same way (bestow). */
 let lifted = null;
 async function raise(p, by, stop) {
@@ -1911,7 +1924,7 @@ function freeze(from, to, b, m, T) {
   }
   for (const p of others) {
     const s = handSpot(p.i), reach = Math.hypot(s.x - b.x, s.y - b.y) / R;
-    setTimeout(() => { if (g === game && g.duel && !g.duel.final) { iced.add(p.i); layout(); } }, ms * reach * 0.8);
+    setTimeout(() => { if (g === game && g.duel && !g.duel.final && p.i !== g.duel.a && p.i !== g.duel.b) { iced.add(p.i); layout(); } }, ms * reach * 0.8);
   }
 }
 const FLAKE = `<svg class="flake" viewBox="-12 -12 24 24"><path d="${[0, 60, 120].map(a => { const p = (r, t) => { const q = (a + t) * Math.PI / 180; return (r * Math.cos(q)).toFixed(1) + ' ' + (r * Math.sin(q)).toFixed(1); }; return `M${p(-11, 0)}L${p(11, 0)}M${p(10, 24)}L${p(6, 0)}L${p(10, -24)}M${p(-10, 24)}L${p(-6, 0)}L${p(-10, -24)}`; }).join('')}"/></svg>`;
@@ -3220,6 +3233,7 @@ const names = list => { const n = list.map(nameOf); return n.length > 1 ? `${n.s
 /* ---------- what the engine reports, turned into motion ---------- */
 const on = {
   async start() { layout(); await curtain; curtain = null; await wait(300); },
+  modeRoll, modWheel,
   async deal() {
     const order = [];
     for (let r = 0; r < 10; r++) for (const p of game.players) if (p.hand[r]) order.push(p.hand[r]);
@@ -3287,6 +3301,8 @@ const on = {
     if (!cards.length) return;
     say(why === 'zero' ? `${nameOf(p)} ${verb(p, 'lose', 'loses')} ${plural(cards.length, 'card')}.`
       : why === 'nine' ? `${nameOf(p)} ${verb(p, 'discard your', 'discards their')} whole hand.`
+      : why === 'letter' ? `Complaint Letter: ${nameOf(p)} ${verb(p, 'discard', 'discards')} ${cards.length > 1 ? plural(cards.length, '10') : 'a 10'}.`
+      : why === 'leech' ? `Leecher: ${nameOf(p)} ${verb(p, 'lose', 'loses')} ${plural(cards.length, 'card')} and ${verb(p, 'draw', 'draws')} one.`
       : `${nameOf(p)} ${verb(p, 'discard', 'discards')} ${plural(cards.length, 'card')}.`);
     dropped = null;
     tip();
@@ -3320,6 +3336,24 @@ const on = {
     await move(cards, { each: 60 });
   },
   /* 1: two bolts leap to the pile that wakes up. With The Wake from the store, a wake runs through the water to it. */
+  /* Highway: the pile in play and the discard pile pass each other, both face down, and then the new top card is slowly turned. The others stay as they are. */
+  async highway({ p }) {
+    const g = game, pile = g.pile().cards, top = g.top(), slow = calm.matches ? 0 : 1100 * Math.max(.6, speed);
+    settleStack();
+    say(`Highway: the pile in play and the discard pile change places.`);
+    for (const c of pile) veiled.add(c.id);
+    await move([...g.discard.slice(-4), ...pile.slice(-4)], { each: 0, hold: 950, flight: 850 });
+    if (g !== game) return;
+    await wait(200 * speed);
+    const face = els.get(top.id).firstChild;
+    face.style.transitionDuration = slow + 'ms'; face.style.transitionTimingFunction = 'ease-in-out';
+    sfx('reveal'); veiled.delete(top.id); layout();
+    await wait(slow + 80);
+    face.style.transitionDuration = face.style.transitionTimingFunction = '';
+    if (g !== game) return;
+    say(`${Trinity.isWild(top) ? 'Wild' : SUIT_NAME[top.s]} ${top.n} is turned up, and ${p === 0 ? 'you play' : `${nameOf(p)} plays`} again.`);
+    tip(); await wait(300 * speed);
+  },
   async swapPiles({ times }) {
     const m = metrics(), g = game, T = Math.max(.6, speed), SWEEP = 950 * T, on = g.active, sweeps = times % 2 ? [[1 - on, on]] : [[on, 1 - on], [1 - on, on]];
     say(times % 2 ? 'The play piles swap.' : 'The play piles swap and swap back.');
@@ -3342,9 +3376,15 @@ const on = {
     await wait(sweeps.length * SWEEP + 420 * T);
     for (const e of rising) e.style.transitionDelay = '';
   },
-  async swapHands({ p, target, left, total }) {
+  /* Colosseum: two cards off the draw pile, at the start of every turn. */
+  async burn({ cards }) { say(`Colosseum: ${plural(cards.length, 'card')} from the draw pile ${cards.length > 1 ? 'are' : 'is'} discarded.`); settleStack(); await move(cards, { each: 90, hold: 320 }); },
+  async ranOut() { sfx('tie'); say('The draw pile is empty. Everyone goes into the final duel.'); layout(); await wait(1200 * speed); },
+  async dry({ p }) { say(`The draw pile is empty, so there is no new hand for ${p === 0 ? 'you' : nameOf(p)}.`); layout(); await wait(800 * speed); },
+  async lootPile() { say('Loot: 8 cards go to the discard pile.'); await move(game.discard, { each: 60 }); },
+  async overpaid({ p, n }) { say(`${nameOf(p)} ${verb(p, 'have', 'has')} to discard ${n}, and ${verb(p, 'have', 'has')} no card left after it.`); layout(); await wait(1000 * speed); },
+  async swapHands({ p, target, left, total, reload }) {
     if (p === 0 && total > 1) { tally.show('swap', Math.max(total - left, tally.now?.n || 1), total); tally.used(total - left); }      // also when there was nobody to choose between
-    say(`${nameOf(p)} ${verb(p, 'swap', 'swaps')} hands with ${target === 0 ? 'you' : nameOf(target)}.`);
+    say(reload ? `${nameOf(p)} ${verb(p, 'take', 'takes')} ${target === 0 ? 'your hand' : `the hand of ${nameOf(target)}`}.` : `${nameOf(p)} ${verb(p, 'swap', 'swaps')} hands with ${target === 0 ? 'you' : nameOf(target)}.`);
     sfx('trade');
     { const lies = i => { const q = swapping && plan?.cell.get(i); return q ? { x: q.x, y: q.y + plan.h * .8 } : handSpot(i); }, a = lies(p), b = lies(target), s = M.small?.() || 1, d = Math.hypot(b.x - a.x, b.y - a.y) || 1, ox = -(b.y - a.y) / d * 46 * s, oy = (b.x - a.x) / d * 46 * s; M.arrows(a.x + ox, a.y + oy, b.x + ox, b.y + oy, 40 * s, GOLD, { life: 1250 }); M.arrows(b.x - ox, b.y - oy, a.x - ox, a.y - oy, 40 * s, '#e8d2a4', { life: 1250 }); setTimeout(() => { for (const at of [a, b]) { M.aura(at.x, at.y, 300 * s, GOLD, { life: 700 }); M.leaves(at.x, at.y, 9); } }, 620 * speed); }
     if (!left) swapping = null;      // with more 2s to use the hands stay where they are
@@ -3367,7 +3407,7 @@ const on = {
   async chain({ p, pending }) {
     owes = game.opponents(p).length === 1 ? game.opponents(p)[0].i : game.nextFrom(p);
     pending = owing();
-    say(`${nameOf(owes)} must answer with a 7 or draw ${pending}.`);
+    say(`${nameOf(owes)} must answer with a 7 or ${game.rules.arms ? 'discard' : 'draw'} ${pending}.`);
     layout();
     { const own = worn('seven', p), g = game; if (own) { await FX.seven[own](actors(0, owes)); if (g !== game) return; } }
     sfx('penalty', { n: pending });
@@ -3420,6 +3460,17 @@ const on = {
     magazine(true);
     if (!calm.matches) animate($('rounds'), { scale: [1, 1.5, 1] }, 700 * T, { easing: 'ease-out' });
     await big(`Back to ${rounds} turns`, 1300, 'blue');
+  },
+  /* Accountability: p slips out of the duel and is frozen like everybody who sits it out, and the target thaws and takes over. */
+  async accountability({ p, target, by }) {
+    const g = game, n = g.turnsLeft(target);
+    say(`${nameOf(p)} ${verb(p, 'leave', 'leaves')} the duel, and ${target === 0 ? 'you' : nameOf(target)} ${verb(target, 'take', 'takes')} over ${n ? `with ${plural(n, 'turn')} left` : 'with no turns left'}.`);
+    iced.delete(target); layout(); tip();
+    await rift(p, target);
+    if (g !== game) return;
+    iced.delete(target); iced.delete(by); iced.add(p);
+    layout(); sfx('duel'); magazine(true);
+    await big('Accountability', 1200, 'red');
   },
   async duelWon({ p, loser }) {
     say(`${nameOf(p)} ${verb(p, 'win', 'wins')} the duel.`);
@@ -3514,7 +3565,7 @@ function rehearse() {
   for (const e of box.querySelectorAll('u, .gun svg')) e.animate({ transform: ['scale(1)', 'scale(1.04)'], filter: ['brightness(2)', 'brightness(1)'] }, 500);
   setTimeout(() => box.remove(), 520);
   FX.five[worn('five', 0)]?.warm?.();
-  for (const slot of ['duel', 'finish', 'win', 'eight', 'seven', 'revive']) if (worn(slot, 0)) FX.warm(slot, worn(slot, 0)); FX.warm('win', 'standard'); FX.breeze?.warm(); if (worn('duel', 0) === 'shadow') FX.wind?.warm();
+  for (const slot of ['duel', 'finish', 'win', 'eight', 'seven', 'revive']) if (worn(slot, 0)) FX.warm(slot, worn(slot, 0)); FX.warm('win', 'standard'); if (TrinityHome.mayhem) FX.warm('revive', 'standard'); FX.breeze?.warm(); if (worn('duel', 0) === 'shadow') FX.wind?.warm();
   FX.zeroWarm?.('verdict'); if (TrinityHome.mayhem) FX.aim?.warm(); if (worn('zero', 0)) FX.zeroWarm?.(worn('zero', 0));
 }
 setTimeout(() => M.warm(), 600);      // so that the first effect does not have to wait for it
@@ -3703,18 +3754,22 @@ function newGame() {
   document.documentElement.style.setProperty('--t', 0.58 * Math.min(1.2, speed) + 's');
   if (game) game.dead = true;
   waiting = drag = stray = dropped = holding = picks = pull = null; sel = []; hover = null; newest = new Set(); shown = starters = false; flying = new Map();
-  document.body.classList.remove('leaving'); calmGround(); sinkIsle(); stacking.clear(); iced.clear(); $('frost').textContent = ''; aloft.clear(); stream.clear(); flooded = null; ashes = false; $('board').classList.remove('burnt'); shotDown = null; swapping = null; zeroing = bound = moreToBurn = false; shownDir = 1; plan = null; owes = shotDown = null; burning.clear(); crowned = false; coinAngle = 0; tossed++; $('token').classList.remove('rolling'); $('token').firstChild.style.transform = ''; $('token').getAnimations({ subtree: true }).forEach(a => a.cancel()); tint = null; $('ask').hidden = true; $('laurels').textContent = $('fx').textContent = $('under').textContent = ''; lifted = null; M.clear(); $('table').getAnimations().forEach(a => a.cancel()); document.body.classList.remove('locking'); $('log-list').textContent = ''; $('big').classList.remove('on');
+  document.body.classList.remove('leaving'); calmGround(); sinkIsle(); stacking.clear(); iced.clear(); veiled.clear(); $('frost').textContent = ''; aloft.clear(); stream.clear(); flooded = null; ashes = false; $('board').classList.remove('burnt'); shotDown = null; swapping = null; zeroing = bound = moreToBurn = false; shownDir = 1; plan = null; owes = shotDown = null; burning.clear(); crowned = false; coinAngle = 0; tossed++; $('token').classList.remove('rolling'); $('token').firstChild.style.transform = ''; $('token').getAnimations({ subtree: true }).forEach(a => a.cancel()); tint = null; $('ask').hidden = true; $('laurels').textContent = $('fx').textContent = $('under').textContent = ''; lifted = null; M.clear(); $('table').getAnimations().forEach(a => a.cancel()); document.body.classList.remove('locking'); $('log-list').textContent = ''; $('big').classList.remove('on');
   say('', false);
-  const mode = TrinityHome.mode;
+  const drawn = net ? net.drawn : TrinityHome.drawsMode; if (drawn && !net) TrinityHome.rollMode(lineup().length + 1);      // ARAM: another one every game
+  const mode = TrinityHome.mode; let hush = drawn;      // hush: not shown yet
   const mayhem = TrinityHome.mayhem, Kind = mayhem ? TrinityMayhem.Mayhem : Game; if (!mayhem) MX.reset();
   /* The name top left. What Tour Guide brings comes after a dash, and then every mode that is on stands below. */
   const entitle = () => {
+    if (hush) { $('mode-name').innerHTML = TrinityTitles.title('classic', 'aram'); $('mode-name').setAttribute('aria-label', 'ARAM'); $('mode-name').classList.remove('open'); return; }
     const e = $('mode-name'), augs = TrinityHome.aram ? 'aram' : mayhem, added = (g.modes || []).filter(m => m.tour).map(m => m.id), nameOfMode = id => (Trinity.MODES[id] || TrinityMayhem.EXTRAS[id]).name;
     e.innerHTML = added.length ? TrinityTitles.tour(mode, augs, added, nameOfMode) : TrinityTitles.title(mode, augs); e.classList.toggle('toured', added.length > 0);
-    e.setAttribute('aria-label', [TrinityHome.modeTitle(mode, augs) || nameOfMode(mode), ...added.map(nameOfMode)].join(', '));
+    e.setAttribute('aria-label', [TrinityHome.modeTitle(mode, augs) || nameOfMode(mode), ...added.map(nameOfMode)].join(', ') + '. Show what it does');
+    const all = [...(mode === 'classic' && added.length ? [] : [mode]), ...added], info = id => Trinity.MODES[id] || TrinityMayhem.EXTRAS[id];      // the card and the rules of every mode that is on, under the name
+    e.insertAdjacentHTML('beforeend', `<div class="mode-info">${all.map(id => `<figure>${id === 'classic' ? '' : `<img src="art/mode-${id}.webp" alt="">`}<figcaption><b>${info(id).name}</b>${info(id).text}</figcaption></figure>`).join('')}</div>`);
   };
   const at = [{ name: 'You', agent: human, human: true }, ...lineup().map(f => ({ name: f.name, agent: net ? f : new Bot(f.level, f.who) }))], how = {
-    rules: Trinity.MODES[mode].rules, ...(mayhem ? MX.begin(lineup().length + 1) : {}),
+    rules: { ...Trinity.MODES[mode].rules, mods: [...TrinityHome.mods] }, rolledMode: drawn ? mode : null, rollMods: TrinityHome.rollMods, ...(mayhem ? MX.begin(lineup().length + 1) : {}),
     // A game that was replaced simply never gets an answer again.
     emit: async (type, data) => {
       if (!g.dead) TrinityHome.note(type, data, g);
@@ -3727,7 +3782,8 @@ function newGame() {
       if (!g.dead && (type === 'turn' || type === 'again')) clock.fresh();
       if (!g.dead) chat(type, data, g);
       if (!g.dead) await on[type](data);
-      if (!g.dead && type === 'mode' && data.by == null) { entitle(); if (!calm.matches) $('mode-name').animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
+      if (!g.dead && type === 'modeRoll') hush = false;
+      if (!g.dead && (type === 'modeRoll' || type === 'mode' && data.by == null)) { entitle(); if (!calm.matches) $('mode-name').animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
       if (!g.dead && FX.wind?.on && type !== 'duelWon' && !(g.duel && !g.duel.final)) await FX.wind.end(1700 * Math.max(.6, speed));      // the duel is over, and the winner has had their moment
       if (!g.dead) TrinityHome.fresh().forEach(laurel);
       if (g.dead) await new Promise(() => {});
@@ -3735,6 +3791,7 @@ function newGame() {
     sleep: async (n, kind) => { await wait(kind === 'race' ? n : n * 750 * speed); if (g.dead) await new Promise(() => {}); },
   }, g = net ? TrinityOnline.sit(Kind, at, how) : new Kind(at, how);
   game = g; g.mode = mode; clock.clear();
+  nameMods(g.rules.mods);
   entitle(); $('mode-name').hidden = false; $('mode-name').classList.toggle('stacked', lineup().length > 3);
   paintPace();
   document.body.classList.add('playing');
@@ -3752,10 +3809,60 @@ function swapBacks(a, b) {
   [x.style.transform, y.style.transform] = [y.style.transform, x.style.transform]; [x.style.zIndex, y.style.zIndex] = [y.style.zIndex, x.style.zIndex]; [x.className, y.className] = [y.className, x.className];
   void x.offsetWidth; parts.forEach(e => { e.style.transition = ''; });
 }
+/* The modifiers of this game, top right. */
+function nameMods(ids) { const e = $('mod-names'), on = Trinity.MODIFIERS; e.hidden = !ids.length; e.innerHTML = ids.map(id => `<button type="button" data-mod="${id}" aria-label="${on[id].name}: ${on[id].text}">${TrinityTitles.gold(on[id].name)}<small></small><img src="art/mod-${id}.webp" alt=""></button>`).join(''); }
+/* ---------- before the first card ----------
+   What chance decides for this game, over the whole table: the mode in ARAM, and how many modifiers there are. A click goes faster. */
+function stageUp(html) {
+  const g = game, box = document.createElement('div'), T = Math.max(.6, speed); let skip; const hurry = new Promise(r => { skip = r; });
+  box.id = 'chance'; box.setAttribute('role', 'status'); box.innerHTML = html; box.onclick = () => skip(); document.body.append(box); if (!calm.matches) animate(box, { opacity: [0, 1] }, 260);
+  return { box, T, live: () => g === game && !g.dead, pause: ms => Promise.race([wait(ms * T), hurry]), hurry, async close() { if (!calm.matches) await Promise.race([animate(box, { opacity: [1, 0] }, 260).finished.catch(() => {}), wait(400)]); box.remove(); } };
+}
+async function modeRoll({ id }) {
+  const m = Trinity.MODES[id], S = stageUp(`<h2>Random game mode</h2><div class="ch-row"><div class="flip gamemode"><i><img src="art/mode-${id}.webp" alt="${m.name}"><b></b></i></div></div><p><b>&nbsp;</b><span></span></p>`), c = S.box.querySelector('.flip');
+  try {
+    if (!calm.matches) { sfx('cards', { n: 1 }); animate(c, { transform: ['translateY(46vh) rotate(9deg)', 'none'], opacity: [0, 1] }, 460 * S.T, { easing: 'cubic-bezier(.2,.8,.25,1)' }); }
+    await S.pause(1050); if (!S.live()) return;
+    c.classList.add('up'); sfx('reveal'); S.box.querySelector('p').innerHTML = `<b>${m.name}</b><span>${m.text}</span>`; S.box.classList.add('told');
+    await S.pause(3200);
+  } finally { if (S.live()) await S.close(); else S.box.remove(); }
+}
+const SLICE = ['#5a1720', '#a8752a'];
+/* A wheel with a field for every number. It stops on n, and that many modifiers are turned up. */
+async function modWheel({ n, most, mods }) {
+  const N = most + 1, a = 360 / N, pt = (r, d) => { const q = (d - 90) * Math.PI / 180; return `${(r * Math.cos(q)).toFixed(2)} ${(r * Math.sin(q)).toFixed(2)}`; };
+  const disc = Array.from({ length: N }, (_, i) => `<path d="M0 0L${pt(92, (i - .5) * a)}A92 92 0 0 1 ${pt(92, (i + .5) * a)}Z" fill="${N % 2 && i === N - 1 ? '#2c4a5e' : SLICE[i % 2]}" stroke="#f0c878" stroke-width="1.500"/><text transform="rotate(${(i * a).toFixed(2)}) translate(0 -58)" text-anchor="middle" dominant-baseline="central">${i}</text>`).join('');
+  const S = stageUp(`<h2>Modifiers</h2><div class="ch-wheel"><svg viewBox="-104 -108 208 212" aria-hidden="true"><circle r="99" fill="#1a110a" stroke="#d9a24e" stroke-width="5"/><g class="disc">${disc}</g><circle r="17" fill="#1a110a" stroke="#f0c878" stroke-width="3"/><path d="M-11 -106H11L0 -82Z" fill="#ffe9b4" stroke="#1a110a" stroke-width="2.500"/></svg></div><p><b>&nbsp;</b><span></span></p>`), g = S.box.querySelector('.disc'), wheel = S.box.querySelector('.ch-wheel'), tell = (b, t = '') => { S.box.querySelector('p').innerHTML = `<b>${b}</b><span>${t}</span>`; };
+  try {
+    const stop = 360 * 5 - n * a + between(-.32, .32) * a, SPIN = 2900;
+    g.style.transform = `rotate(${stop}deg)`;
+    if (!calm.matches) {
+      animate(wheel, { scale: [.6, 1.04, 1], opacity: [0, 1, 1] }, 420 * S.T, { easing: 'ease-out' }); sfx('ratchet', { n: 30, d: SPIN * S.T / 1000 });
+      const run = g.animate({ transform: ['rotate(0deg)', `rotate(${stop}deg)`] }, { duration: SPIN * S.T, easing: 'cubic-bezier(.12,.6,.12,1)' }); await S.pause(SPIN + 80); run.finish();
+    }
+    if (!S.live()) return;
+    tell(n ? plural(n, 'modifier') : 'No modifiers this game'); sfx(n ? 'reveal' : 'tie'); if (!calm.matches) animate(wheel, { scale: [1, 1.06, 1] }, 320);
+    await S.pause(n ? 850 : 1500); if (!S.live() || !n) return;
+    wheel.outerHTML = `<div class="ch-row" style="--n:${n}">${mods.map(id => `<div class="flip gamemode"><i><img src="art/mod-${id}.webp" alt="${Trinity.MODIFIERS[id].name}: ${Trinity.MODIFIERS[id].text}"><b></b></i></div>`).join('')}</div>`;
+    const cards = [...S.box.querySelectorAll('.flip')];
+    if (!calm.matches) cards.forEach((c, i) => animate(c, { transform: ['translateY(40vh) rotate(8deg)', 'none'], opacity: [0, 1] }, 420 * S.T, { delay: i * 90 * S.T, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.25,1)' }));
+    await S.pause(520 + n * 90);
+    for (const c of cards) { if (!S.live()) return; c.classList.add('up'); sfx('cards', { n: 1 }); await S.pause(230); }
+    nameMods(mods); say(`Modifiers: ${mods.map(id => Trinity.MODIFIERS[id].name).join(', ')}.`);
+    await S.pause(1700 + n * 650);
+  } finally { if (S.live()) { nameMods(mods); await S.close(); layout(); } else S.box.remove(); }
+}
+/* The name of the mode, top left: point at it, or click it, to see the card and what the mode does. A click elsewhere closes it. */
+{ const e = $('mode-name'), show = on => { e.classList.toggle('open', on); e.setAttribute('aria-expanded', on); };
+  e.addEventListener('click', () => show(!e.classList.contains('open') && !!e.querySelector('.mode-info')));
+  e.addEventListener('keydown', v => { if (v.key === 'Enter' || v.key === ' ') { v.preventDefault(); e.click(); } else if (v.key === 'Escape') show(false); });
+  addEventListener('pointerdown', v => { if (!e.contains(v.target)) show(false); }, true); }
 /* Back at the table after the connection was lost. */
 function rejoin() { shown = starters = true; bound = !!game.lock; flying.clear(); burning.clear(); sel = []; layout(); tip(); }
 function cancel() { const w = waiting; if (!w) return; sel = []; swapping = null; zeroing = false; holding = null; tally.hide(); $('ask').hidden = true; if (w.kind === 'race') waiting = null; else answer(null); layout(); tip(); }
-function openSetup() { drawFoes(); $('s-mode').value = TrinityHome.mode; $('setup-form').elements['s-aug'].value = TrinityHome.aram ? 'aram' : TrinityHome.mayhem ? 'mayhem' : 'classic'; modeText(); $('setup').returnValue = ''; $('setup').showModal(); }
+function openSetup() { drawFoes(); for (const o of $('s-mode').options) { const shut = !TrinityHome.modeOpen(o.value); o.disabled = shut; o.textContent = Trinity.MODES[o.value].name + (shut ? ` (level ${TrinityHome.opensAt(o.value)})` : ''); }      // what the levels have not opened yet
+  { const q = $('setup-form').querySelector('[value=aram]'), n = TrinityHome.aramAt, k = TrinityHome.modsAt; q.disabled = !!n; q.nextElementSibling.textContent = n ? `ARAM (level ${n})` : 'ARAM'; $('s-mod').disabled = !!k; $('s-modline').querySelector('b').textContent = k ? `Modifiers (level ${k})` : 'Modifiers'; }
+  $('s-mode').value = TrinityHome.picked; $('setup-form').elements['s-aug'].value = TrinityHome.aram ? 'aram' : TrinityHome.mayhem ? 'mayhem' : 'classic'; modeText(); $('setup').returnValue = ''; $('setup').showModal(); }
 
 /* The playboard: a picture under everything, and gold lines that follow the piles. The lines are
    drawn again only when something has moved. */
@@ -3850,13 +3957,14 @@ dress();
 $('pay').addEventListener('click', drawOne);
 function openHelp() {
   const mode = Trinity.MODES[game ? game.mode : TrinityHome.mode];
-  $('help-mode').hidden = mode === Trinity.MODES.classic; $('help-mode').textContent = `${mode.name}: ${mode.text}`;
+  $('help-mode').hidden = mode === Trinity.MODES.classic; { const mods = (game ? game.rules.mods : TrinityHome.mods).map(id => Trinity.MODIFIERS[id]), l = [...(mode === Trinity.MODES.classic ? [] : [mode]), ...mods]; $('help-mode').hidden = !l.length; $('help-mode').textContent = l.map(x => `${x.name}: ${x.text}`).join(' '); }
   $('help-list').innerHTML = HELP.map((_, n) => `<div><img src="cards/${SUITS[n % 4]}-${n}.jpg" alt="${n}"><p>${helpText(n)}</p></div>`).join('');
   $('help').showModal(); $('help').scrollTop = 0;
 }
 $('s-mode').innerHTML = Object.entries(Trinity.MODES).map(([id, m]) => `<option value="${id}">${m.name}</option>`).join('');
 const modifier = () => $('setup-form').elements['s-aug'].value, setAugs = () => TrinityHome.setMayhem(modifier() !== 'classic', modifier() === 'aram');
-const modeText = () => { $('setup-aim').textContent = `${$('s-mode').value === 'royale' ? 'Never play your last card, and win the final duel.' : 'Be the first to empty your hand.'} Match the colour or the number, and stack equal numbers to stack their effect.`; $('mode-text').textContent = Trinity.MODES[$('s-mode').value].text; $('aug-text').textContent = { mayhem: TrinityMayhem.TEXT, aram: TrinityMayhem.ARAM }[modifier()] || 'Trinity without augments.'; };
+$('s-mod').addEventListener('change', e => { TrinityHome.setModsOn(e.target.checked); sfx('pick'); });
+const modeText = () => { const chance = modifier() === 'aram'; $('s-mod').checked = TrinityHome.modsOn; $('s-modebox').hidden = chance; $('setup-aim').textContent = `${!chance && $('s-mode').value === 'royale' ? 'Never play your last card, and win the final duel.' : 'Be the first to empty your hand.'} Match the colour or the number, and stack equal numbers to stack their effect.`; $('mode-text').textContent = chance ? 'Random game mode, random augments. A new mode is drawn for every game.' : Trinity.MODES[$('s-mode').value].text; $('aug-text').textContent = { mayhem: TrinityMayhem.TEXT, aram: TrinityMayhem.ARAM }[modifier()] || 'Trinity without augments.'; };
 $('setup-form').addEventListener('change', modeText);
 $('s-speed').value = store.get('speed', '1');
 for (const e of document.querySelectorAll('[data-large]')) { e.checked = large; e.addEventListener('change', () => { setLarge(e.checked); sfx('pick'); }); }

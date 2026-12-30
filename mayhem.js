@@ -9,7 +9,7 @@ const { Game, SUITS, HAND } = T;
 
 /* uses: times per game (0 = no limit). when: turn = on your turn, any = "whenever", react = asked when it
    matters (and on your turn against a 7 or 3), none = works by itself. key: what the rules ask for with has(). */
-const A = (rarity, list) => list.map(([key, name, uses, when, text], i) => ({ id: `${rarity}-${i}`, rarity, key, name, uses, when, text }));
+const A = (rarity, list) => list.map((a, i) => a && (([key, name, uses, when, text]) => ({ id: `${rarity}-${i}`, rarity, key, name, uses, when, text }))(a)).filter(Boolean);
 const AUGS = [
   ...A('green', [
     ['dilemma', 'Moral Dilemma', 2, 'turn', 'Draw three cards. Keep one and give away the other two.'],
@@ -53,6 +53,10 @@ const AUGS = [
     ['voidr', 'Void Reactor', 1, 'turn', 'Discard one card from your hand.'],
     ['interest', 'Interest', 0, 'none', 'Your 9s: the hand need not be discarded.'],
     ['extmag', 'Extended Mag', 0, 'none', 'Your 6s make you draw another card: 2 instead of 1.'],
+    ['letter', 'Complaint Letter', 0, 'none', 'You never hold a 10: any that comes into your hand is discarded at once, however you got it. If that was your last card, your hand is empty.'],
+    ['highway', 'Highway', 0, 'none', 'When playing three 1s, swap the play pile for the discard pile, then play again.'],
+    ['allstar', 'Trinity All Star', 1, 'any', 'Put down your hand and draw eight new cards. You can switch back whenever you like, but that discards the cards you hold then.'],
+    ['cloak', 'Cloaking Device', 0, 'none', 'Your 9s also hide you: you cannot be interacted with until it is your turn again.'],
   ]),
   ...A('red', [
     ['capitalist', 'Capitalist', 2, 'turn', 'Start with 10 cards and a limit of 25. Twice per game: draw 5 cards.'],
@@ -65,7 +69,7 @@ const AUGS = [
     ['aid', 'First Aid Kit', 1, 'react', 'Eliminated? Get a new hand of 4 instead.'],
     ['gambit3', 'Gambit High Roller', 0, 'none', 'Turns into three random augments.'],
     ['changer', 'Game Changer', 0, 'none', 'Three 11s start a random game mode until your next turn.'],
-    ['digger', 'Gold Digger', 0, 'none', 'A curse wanders backwards around the table. Whose turn starts with it draws three.'],
+    null,      // red-10 was Gold Digger, which is a modifier now (engine.js). Its number is not used again.
     ['wheel', 'Lucky Wheel', 0, 'none', 'Starts by itself on your first turn: draw 4 on each of 4 turns. End the fifth with 7 cards or fewer and you win. If not, you are eliminated.'],
     ['momentum', 'Momentum', 0, 'none', 'Three cards played in a turn: discard a fourth.'],
     ['nohablo', 'No Hablo Ingles', 0, 'none', 'Nobody can swap hands with you.'],
@@ -76,21 +80,27 @@ const AUGS = [
     ['visionary', 'Visionary', 0, 'none', 'Draw up to three cards a turn, from the draw pile or the discard pile.'],
     // New ones go at the end of their list: the place is the number in their id, which players have saved.
     ['stakes', 'High Stakes', 0, 'none', 'Instead of starting a duel, everybody shows a card from the draw pile. The lowest number is eliminated, and that can be you. If several are lowest, they draw again.'],
+    ['accountability', 'Accountability', 0, 'none', 'In a duel, two 11s of the same suit let you leave it: choose who takes your place and your remaining turns.'],
   ]),
 ];
 const BY = {}; for (const a of AUGS) BY[a.id] = BY[a.key] = a;
 const GAMBIT = { gambit1: 1, gambit2: 2, gambit3: 3 };
 
-/* The game modes Tour Guide and Game Changer can bring. Arena and Team Deathmatch
-   change who plays against whom or what winning means, so they need games of their own. */
+/* The game modes Tour Guide and Game Changer can bring. Arena is only for whole
+   games, so Game Changer does not bring it. Team Deathmatch changes who plays against whom or what winning means, so they need games of their own. */
 const EXTRAS = {
-  airstrike: { name: 'Airstrike', text: 'Hold at most 15 cards. A 3 sends the discard pile to the next player.' },
+  airstrike: { name: 'Airstrike', text: 'Hold at most 15 cards. A 3 now makes the next player pick up the discard pile. 3s can be chained.' },
   random: { name: 'All Random Mayhem', text: 'Everyone gets new random augments, as many as they had.' },
   banking: { name: 'Banking War', text: 'Everyone has 4 cards aside. A 1 can swap them for your hand, two 1s replace them all.' },
   domination: { name: 'Domination', text: 'When you swap hands, you keep half of the hand you give away, and choose which.' },
-  surge: { name: 'Storm Surge', need: 3, text: 'Hold at most 20 cards. One player gets every card the others discard. It moves on after their turn.' },
+  colosseum: { name: 'Colosseum', text: 'Two cards from the draw pile are discarded at the start of every turn. When it is empty, the final duel starts.' },
+  betrayer: { name: 'Betrayer', text: 'A 0 replaces no cards. Take an opponent\u2019s last card and they are eliminated.' },
+  reload: { name: 'Reload', text: 'A 2: discard your hand, take an opponent\u2019s, and they draw eight. When the draw pile is empty, the final duel starts.' },
+  armsrace: { name: 'Arms Race', text: 'A 7 makes the next player discard two cards. Whoever has none left is eliminated.' },
+  doubledown: { name: 'Double Down', text: 'When you swap hands, discard half of the hand you give away.' },
+  arena: { name: 'Arena', need: 3, text: 'Whoever plays the first cards duels anyone they like. The winner of a duel duels someone new, until one player is left.' },
 };
-const WINS = 2;
+const WINS = 2, TWOS = ['domination', 'reload', 'doubledown'];      // what a 2, or a swap, does: one of them at a time
 
 class Mayhem extends Game {
   /* options.augs: [[ids kept so far]] per player. options.pool(i): ids to be offered from, or nothing for all.
@@ -105,24 +115,23 @@ class Mayhem extends Game {
     this.players.forEach((p, i) => { p.augs = (options.augs?.[i] || []).map(id => this.fresh(id)); p.turns = 0; p.last = null; });
     this.modes = [];          // {id, by, tour, undo}: by = until that player's next turn
     this.emp = this.nofx = this.held = null; this.bombs = []; this.loans = [];
-    this.digger = this.surge = -1;
   }
   fresh(id) { const a = BY[id]; return { id: a.id, key: a.key, max: a.uses, left: a.uses }; }
   own(p, key) { return p.augs?.find(a => a.key === key); }
   /* No last card is certain (lastMove) while a mode runs, or an augment is ready that gives another turn or saves someone. */
   sure(type, p) {
-    return !this.modes.length && !this.quick && !this.loans.length && !this.players.some(x => x.extra || x.immune || x.status === 'active' && (x !== p && this.has(x, 'fomo') || ['aid', 'grip', 'timeloop'].some(k => this.ready(x, k)))) && !(p && ['quick', 'exit', 'guide', 'momentum'].some(k => this.ready(p, k)));
+    return !this.modes.length && !this.quick && !this.loans.length && !this.players.some(x => x.extra || x.immune || x.status === 'active' && (x !== p && this.has(x, 'fomo') || ['aid', 'grip', 'timeloop', 'letter'].some(k => this.ready(x, k)))) && !(p && ['quick', 'exit', 'guide', 'momentum', 'highway'].some(k => this.ready(p, k)));
   }
   has(p, key) { return !this.emp && !!this.own(p, key); }
   ready(p, key) { const a = !this.emp && this.own(p, key); return a && (!a.max || a.left > 0) ? a : null; }
-  prev(i) { this.dir *= -1; const k = this.nextFrom(i); this.dir *= -1; return k; }
   isSafe(p) { return !!p.safe && !this.emp || !!p.immune; }
+  shieldOf(p) { return BY[p.safe === 'cloak' ? 'cloak' : 'safe'].id; }      // what keeps them safe: Safe Browsing, or a 9 with Cloaking Device
   modeOn(id) { return this.modes.some(m => m.id === id); }
   /* Extra game modes that can start now, with n players. */
-  extras(n) { return Object.keys(EXTRAS).filter(id => !this.modeOn(id) && !(EXTRAS[id].need > n) && !(id === 'airstrike' && this.base.strike) && !(id === 'domination' && this.base.halves)); }
+  extras(n) { return Object.keys(EXTRAS).filter(id => !this.modeOn(id) && !(EXTRAS[id].need > n) && !(id === 'airstrike' && this.base.strike) && !(T.MODES[id] && Object.keys(T.MODES[id].rules).every(k => this.base[k] && k !== 'maxHand' || k === 'maxHand')) && !(TWOS.includes(id) && (this.base.halves || this.base.reload || this.base.double || this.modes.some(m => TWOS.includes(m.id))))); }
 
   /* ---------- before the cards are dealt ---------- */
-  legal(id) { return id !== BY.digger.id || this.players.length > 2; }
+  legal() { return true; }
   shot(list, n) { return this.shuffle([...list]).slice(0, n); }
   offer(p) {
     const mine = p.augs.map(a => a.id), free = AUGS.map(a => a.id).filter(id => !mine.includes(id) && this.legal(id));
@@ -137,7 +146,8 @@ class Mayhem extends Game {
       return got.map(id => ({ id }));
     }
     const got = this.shot(pool.filter(id => free.includes(id)), n).map(id => ({ id }));
-    // Too few in the collection: borrow green ones for this match.
+    if (got.length) return got;      // only what they own, also when that is fewer than three
+    // Nothing of their own left to choose: borrow green ones for this match.
     const rest = this.shuffle(free.filter(id => !pool.includes(id))).sort((a, b) => !b.startsWith('red') - !a.startsWith('red') || !b.startsWith('blue') - !a.startsWith('blue'));
     while (got.length < n && rest.length) got.push({ id: rest.shift(), loan: true });
     return got;
@@ -184,7 +194,7 @@ class Mayhem extends Game {
     });
     await this.emit('reveal', { chosen, gained });
   }
-  handSize(p) { return this.own(p, 'minimal') ? 5 : this.own(p, 'capitalist') ? 10 : HAND; }
+  handSize(p) { return this.own(p, 'minimal') ? Math.min(5, super.handSize(p)) : this.own(p, 'capitalist') ? 10 : super.handSize(p); }
 
   /* ---------- game modes on top ---------- */
   async startMode(id, by = null) {
@@ -197,22 +207,31 @@ class Mayhem extends Game {
       if (by !== null) m.undo = () => this.players.forEach((p, i) => { p.augs = old[i]; });
       for (const p of this.players) p.augs = this.shot(AUGS.filter(a => !GAMBIT[a.key] && a.key !== 'guide' && this.legal(a.id)).map(a => a.id), p.augs.length).map(x => this.fresh(x));
     }
-    if (id === 'surge') this.surge = by ?? -1;
     await this.emit('mode', { id, by });
+    if (id === 'random') await this.orphans();
     if (id === 'banking') await this.newBanks();
   }
+  /* Trinity All Star: the hand that was put down comes back, and the cards held meanwhile are discarded. Also when the augment goes away. */
+  async swapBack(p) {
+    if (p.hand.length) await this.toDiscard(p, [...p.hand], 'nine');
+    const n = p.reserve.length;
+    p.hand.push(...p.reserve); p.reserve = null;
+    await this.emit('aside', { what: 'reserveBack', p: p.i, n });
+    await this.checkLimit(p);
+  }
+  async orphans() { for (const p of this.alive()) if (p.reserve && !this.own(p, 'allstar')) await this.swapBack(p); }
   async endMode(m) {
     this.modes.splice(this.modes.indexOf(m), 1);
     this.setRules();
-    m.undo?.();
+    if (m.undo) { m.undo(); await this.orphans(); }
     if (m.id === 'airstrike') this.strike = null;
-    if (m.id === 'surge') this.surge = -1;
     if (m.id === 'banking') for (const p of this.players) if (p.bank) { this.draw.unshift(...p.bank); p.bank = null; }
     await this.emit('modeOver', { id: m.id });
   }
   setRules() {
     const on = id => this.modeOn(id);
-    this.rules = { ...this.base, strike: this.base.strike || on('airstrike'), maxHand: Math.min(this.base.maxHand, on('airstrike') ? 15 : Infinity, on('surge') ? 20 : Infinity) };
+    const more = this.modes.filter(m => m.id !== 'domination').map(m => T.MODES[m.id]?.rules || {});
+    this.rules = Object.assign({}, this.base, ...more, { maxHand: Math.min(this.base.maxHand, on('airstrike') ? 15 : Infinity) });
   }
   async newBanks() {
     for (const p of this.players) if (p.bank) this.discard.push(...p.bank.splice(0));
@@ -229,9 +248,7 @@ class Mayhem extends Game {
   mayEarly(p) { return this.has(p, 'first') && (p.early || 0) < this.drawLimit(p) && p.hand.length < this.limitOf(p); }
   canOpenAny(p) { return p.hand.some(c => this.piles.some((_, k) => this.canOpen(p, [c], k))); }
   async opened(p) {
-    this.digger = p.i;
-    if (this.modeOn('surge')) this.surge = p.i;
-    await this.dig(p);
+    await super.opened(p);
     await this.spin(p);      // the opening card is their first turn
   }
   /* Lucky Wheel: it starts by itself on your first turn and runs once per game. */
@@ -241,29 +258,23 @@ class Mayhem extends Game {
     await this.emit('wheel', { p: p.i, round: p.wheel });
     if (p.wheel < 5) await this.drawCards(p, 4, 'wheel');
   }
-  digging() { return !this.emp && this.alive().length > 2 && !(this.duel && !this.duel.final) && this.players.some(p => this.own(p, 'digger')); }
-  async dig(p) {
-    if (this.digger !== p.i || !this.digging() || p.status !== 'active' || this.isSafe(p)) return;
-    await this.emit('digger', { p: p.i });
-    const n = this.forced(p, 3);
-    if (n < 3) await this.spark(p, 'escape');
-    if (n) await this.drawCards(p, n, 'digger');
-  }
 
   /* ---------- a turn ---------- */
   startTurnState() { this.back = !!this.kept; super.startTurnState(); this.quick = this.rest = 0; this.moment = false; this.tries = 0; }
   async refreshTurn(p) {
     p.turns++;
+    const shield = this.shieldOf(p);
     if (this.emp?.by === p.i) { this.emp = null; await this.emit('empOver', {}); }
     if (this.nofx?.by === p.i) { this.nofx = null; await this.emit('powerOver', {}); }
     for (const m of [...this.modes]) if (m.by === p.i) await this.endMode(m);
     this.guarded = !!p.safe && !this.emp;
     if (p.safe) {
       p.safe = false;
-      if (this.due && !this.emp) { await this.fizzle(() => this.emit('block', { p: p.i, id: BY.safe.id })); await this.settleOut(p, false); }
+      if (this.due && !this.emp) { await this.fizzle(() => this.emit('block', { p: p.i, id: shield })); await this.settleOut(p, false); }
     }
   }
   async turnBegins(p) {
+    await this.sweep();      // the augments may work again since the last turn
     await this.tick(p, this.guarded);
     if (this.over || p.status !== 'active') return;
     await this.pulse();
@@ -275,7 +286,23 @@ class Mayhem extends Game {
   async pulse() {
     for (const p of this.alive()) for (let id; !this.over && (id = p.agent.whenever?.(this, p));) if (!await this.useAug(p, id, true)) break;
   }
-  drawLimit(p) { return this.has(p, 'visionary') ? 3 : 1; }
+  /* Complaint Letter: a 10 that comes into this hand goes straight to the discard pile, before anything else is counted: also before the hand limit. */
+  async shed(p) {
+    const tens = p.status === 'active' && this.has(p, 'letter') ? p.hand.filter(c => c.n === 10) : [];
+    if (!tens.length) return;
+    await this.spark(p, 'letter');
+    await this.toDiscard(p, tens, 'letter');
+  }
+  async sweep() { for (const p of this.alive()) if (!this.over) await this.shed(p); }
+  async checkLimit(p, ...rest) { await this.shed(p); return super.checkLimit(p, ...rest); }
+  async card3(p) { await super.card3(p); await this.shed(p); }
+  /* The 10s that were dealt go before the race. Nobody starts with an empty hand. */
+  async opening() {
+    await this.sweep();
+    for (const p of this.players) for (let k = 0; k < 12 && !p.hand.length; k++) await this.drawCards(p, 1, 'refill');
+    return super.opening();
+  }
+  drawLimit(p) { return this.has(p, 'visionary') ? 3 : super.drawLimit(p); }
   forced(p, n) { return this.has(p, 'escape') ? Math.floor(n / 2) : n; }
   penalty(p) { return this.forced(p, this.pending); }
   quad(p) { return this.has(p, 'exodia') ? 3 : 4; }
@@ -310,15 +337,6 @@ class Mayhem extends Game {
     await this.emit('aside', { what: 'loanIn', p: x.i, by: l.by, n: l.cards.length });
     await this.checkLimit(x);
   }
-  async toDiscard(p, cards, why) {
-    const s = this.modeOn('surge') && this.players[this.surge];
-    if (!s || s === p || s.status !== 'active' || !cards.length) return super.toDiscard(p, cards, why);
-    for (const c of cards) p.hand.splice(p.hand.indexOf(c), 1);
-    s.hand.push(...cards);
-    await this.emit('give', { from: p.i, to: s.i, cards, why: 'surge' });
-    await this.checkLimit(s, undefined, p.i);
-  }
-
   async wrapUp(p) {
     if (this.quick && --this.quick === 0 && p.status === 'active') await this.drawCards(p, this.rest, 'quick');
     if (this.laid >= 3 && !this.moment && p.status === 'active' && p.hand.length && this.has(p, 'momentum')) {
@@ -360,8 +378,7 @@ class Mayhem extends Game {
       if (p.hand.length <= 7) await this.finish(p, true); else await this.eliminate(p);
       if (this.over) return true;
     }
-    if (this.digging()) this.digger = this.prev(this.digger);
-    if (this.surge === p.i) this.surge = this.prev(p.i);
+    this.wander();
     if (this.held) { const h = this.held; this.held = null; this.pending += h.pending; this.strike ||= h.strike; this.skip += h.skip; }
     if (p.extra && p.status === 'active' && p.hand.length && !this.turnEnded) {
       // What this turn sent on waits for the next player until the second one is over.
@@ -470,7 +487,7 @@ class Mayhem extends Game {
   /* Does this player stop what is coming? One-time Rewind ignores it. Power Switch turns every card effect off from here on, so whoever
      asks this in a loop has to look at nofx: the rest of the cards do nothing either. */
   async blocks(t, p, what) {
-    if (this.isSafe(t)) { await this.emit('block', { p: t.i, id: BY.safe.id }); return true; }
+    if (this.isSafe(t)) { await this.emit('block', { p: t.i, id: this.shieldOf(t) }); return true; }
     const own = ['rewind', 'power'].filter(k => this.ready(t, k) && !(k === 'power' && this.nofx)); if (!own.length) return false;
     const got = await t.agent.react(this, t, { by: p.i, what, own }), key = got === true ? own[0] : own.includes(got) ? got : null;
     if (!key) return false;
@@ -514,7 +531,21 @@ class Mayhem extends Game {
     if (this.pending && this.has(p, 'escape')) await this.spark(p, 'escape');
     return super.takePenalty(p, ...rest);
   }
+  /* Highway: three 1s or more. Instead of going to the other pile, the one in play and the discard pile change places, both in the order they lie
+     in, and the player goes on from the card that is now on top. It counts as a new pile, as with Circular Economy, so a colour lock is gone. */
   async card1(p, count) {
+    if (count >= 3 && p.hand.length && this.discard.length && !this.held?.strike && this.has(p, 'highway')) {
+      await this.spark(p, 'highway');
+      const pile = this.pile();
+      [pile.cards, this.discard] = [this.discard, pile.cards];
+      const top = this.top(pile);
+      pile.color = T.isWild(top) ? null : top.s; pile.fresh = true;
+      this.lock = null;
+      this.again = true;
+      await this.emit('highway', { p: p.i });
+      if (this.modeOn('banking')) await this.newBanks();
+      return;
+    }
     await super.card1(p, count);
     if (!this.modeOn('banking') || !p.hand.length) return;
     if (count > 1) return this.newBanks();
@@ -526,6 +557,13 @@ class Mayhem extends Game {
   halving() { return super.halving() || this.modeOn('domination'); }
   renewable(p) { return [...super.renewable(p).filter(x => !this.isSafe(x)), ...(this.has(p, 'grip') ? this.players.filter(x => x.status !== 'active' && !x.immune) : [])]; }
   async card9(p, count) {
+    await this.nines(p, count);
+    if (this.over || p.status !== 'active' || !this.has(p, 'cloak')) return;
+    await this.spark(p, 'cloak');
+    p.safe = 'cloak';
+    await this.emit('safe', { p: p.i });
+  }
+  async nines(p, count) {
     if (count === 1) return this.renew(p, p);
     const pairs = Math.floor(count / 2);
     for (let k = 0; k < pairs; k++) {
@@ -536,6 +574,7 @@ class Mayhem extends Game {
   }
   /* A new hand by a 9 from player p. Interest: the old one stays (for yourself you may choose). */
   async renew(t, p) {
+    if (this.dry()) return this.emit('dry', { p: t.i });
     const own = t === p;
     if (!own && t.status === 'active' && await this.blocks(t, p, 'redraw')) return;
     if (t.status !== 'active') await this.revive(t, p);
@@ -577,7 +616,7 @@ class Mayhem extends Game {
   }
   async card11(p, count, cards, chained) {
     if (count >= 3 && this.has(p, 'changer') && p.hand.length) {
-      const list = this.extras(this.alive().length);
+      const list = this.extras(this.alive().length).filter(id => id !== 'arena');
       if (list.length) { await this.spark(p, 'changer'); await this.startMode(this.shot(list, 1)[0], p.i); }
     }
     await super.card11(p, count, cards, chained);
@@ -605,6 +644,9 @@ class Mayhem extends Game {
     if (!this.over && p.status === 'active') await this.duelBegun(p);
     return true;
   }
+  /* Accountability: only in a duel between two that is already on, and never in the final duel. Whoever is safe can not be sent in. */
+  standIns(p) { return this.duel && !this.duel.final && this.has(p, 'accountability') ? this.alive().filter(x => x.i !== this.duel.a && x.i !== this.duel.b && !this.isSafe(x)) : []; }
+  async tookOver(p) { await this.spark(p, 'accountability'); }
   async duelBegun(p) {
     if (!this.has(p, 'challenger') || p.hand.length <= 3) return;
     await this.spark(p, 'challenger');
@@ -613,12 +655,13 @@ class Mayhem extends Game {
   }
 
   /* ---------- leaving the game ---------- */
-  aside(p) { const c = [...this.dropLoans(p.i), ...(p.bank || []), ...(p.phantom ? [p.phantom] : [])]; p.bank = p.phantom = null; return c; }
+  aside(p) { const c = [...this.dropLoans(p.i), ...(p.bank || []), ...(p.phantom ? [p.phantom] : []), ...(p.reserve || [])]; p.bank = p.phantom = p.reserve = null; return c; }
   /* Between the two halves of a Quick Draw an empty hand is not the end: more cards are on their way. */
   lastPlay(p) { return !(this.quick && this.players[this.turn] === p) && !this.loansAt(p.i).length; }
   async settleOut(current, turnIsOver) {
     const q = this.players[this.turn];
     if (this.quick && q.status === 'active' && !q.hand.length) { this.quick = 0; await this.drawCards(q, this.rest, 'quick'); }
+    await this.sweep();
     return super.settleOut(current, turnIsOver);
   }
   clear(p) { Object.assign(p, { safe: false, clone: false, guru: false, extra: false, wheel: 0 }); this.draw.unshift(...this.aside(p)); }
@@ -641,7 +684,7 @@ class Mayhem extends Game {
     const w = inDuel ? this.players[d.a === p.i ? d.b : d.a] : this.victor != null ? this.players[this.victor] : null;
     this.victor = null;
     if (this.ready(p, 'aid')) {
-      const old = [...p.hand.splice(0), ...this.dropLoans(p.i)];
+      const old = [...p.hand.splice(0), ...this.dropLoans(p.i), ...(p.reserve || [])]; p.reserve = null;
       this.draw.unshift(...old);
       this.shuffle(this.draw);
       p.last = p.cut = null;
@@ -689,16 +732,18 @@ class Mayhem extends Game {
     if (!mine || p.status !== 'active' || this.over) return no('You are out of this game.');
     if (a.when === 'none') return no('This one works by itself.');
     if (this.emp) return no('All augments are disabled for now.');
-    if (a.max !== 0 && mine.max && !mine.left) return no('Used up until the next game.');
+    if (a.max !== 0 && mine.max && !mine.left && !(a.key === 'allstar' && p.reserve)) return no('Used up until the next game.');
     if (this.active === null) return no('The game has not started yet.');
     if (a.when !== 'any' && (any || this.turn !== p.i)) return no(a.key === 'power' ? 'On your own turn, and you will be asked when something hits you.' : 'On your own turn.');
     switch (a.key) {
       case 'aid': return no('It works by itself when you are eliminated.');
       case 'rewind': return this.due && !this.resting || no('You will be asked when something hits you. On your turn it stops a chain of 7s or 3s.');
       case 'trade': return !!h && this.targets(p.i).some(x => x.hand.length) || no('Nobody to swap with.');
-      case 'deadman': case 'voidr': return !!h || no('You hold no cards.');
+      case 'deadman': return !!h && !this.dry() || no(h ? 'The draw pile is empty.' : 'You hold no cards.');
+      case 'voidr': return !!h || no('You hold no cards.');
+      case 'allstar': return !!p.reserve || (this.turn !== p.i ? no('Put your hand down on your own turn. After that you can switch back whenever you like.') : !h ? no('You hold no cards.') : !this.dry() || no('The draw pile is empty.'));
       case 'mulligan': return p.turns <= 1 && !!h || no('Only on your first turn.');
-      case 'saboteur': return p.hand.length > 0 || this.targets(p.i).length > 0 || no('Nobody can be picked now.');
+      case 'saboteur': return this.dry() ? no('The draw pile is empty.') : p.hand.length > 0 || this.targets(p.i).length > 0 || no('Nobody can be picked now.');
       case 'dilemma': return this.targets(p.i).length > 0 || no('Nobody can be picked now.');
       case 'circular': return this.draw.length > 0 || no('The draw pile is empty.');
       case 'clone': return !p.clone || no('Ready: play a single card.');
@@ -748,7 +793,7 @@ class Mayhem extends Game {
 
   async use_dilemma(p, spend) {
     await spend();
-    const drawn = await this.drawCards(p, 3, 'dilemma');
+    const drawn = (await this.drawCards(p, 3, 'dilemma')).filter(c => p.hand.includes(c));
     if (p.status !== 'active') return;
     const keep = await this.pickCards(p, { why: 'keep', min: 1, from: drawn }), rest = drawn.filter(c => !keep.includes(c)), total = rest.length;
     while (rest.length) {
@@ -801,6 +846,7 @@ class Mayhem extends Game {
     if (this.lock?.aug) { this.lock = null; await this.emit('unlock', {}); }
     for (const m of [...this.modes]) if (!this.over && this.modes.includes(m) && (m.id !== 'random' || m.undo)) await this.endMode(m);
     for (const l of [...this.loans]) if (!this.over && this.loans.includes(l)) await this.repay(l);
+    for (const x of this.alive()) if (!this.over && x.reserve) await this.swapBack(x);
     for (const x of this.alive()) if (!this.over && x.phantom && x.status === 'active') { x.hand.push(x.phantom); x.phantom = null; await this.emit('aside', { what: 'phantomBack', p: x.i }); await this.checkLimit(x); }
   }
   async use_mulligan(p, spend) {
@@ -941,6 +987,13 @@ class Mayhem extends Game {
     p.phantom = cards[0];
     await this.emit('aside', { what: 'phantom', p: p.i });
   }
+  async use_allstar(p, spend) {
+    if (p.reserve) return this.swapBack(p);
+    await spend();
+    p.reserve = p.hand.splice(0);
+    await this.emit('aside', { what: 'reserve', p: p.i, n: p.reserve.length });
+    await this.drawCards(p, HAND, 'nine');
+  }
   async use_safe(p, spend) { await spend(); p.safe = true; await this.emit('safe', { p: p.i }); }
 
   /* ---------- for looking ahead, and for checks ---------- */
@@ -953,6 +1006,7 @@ class Mayhem extends Game {
       const hide = c => { if (!g.draw.length) return c; const k = Math.floor(this.random() * g.draw.length), d = g.draw[k]; g.draw[k] = c; return d; };
       for (const l of this.loans) if (l.at === i) g.loans.push({ ...l, cards: i === p.i && l.by === p.i ? [...l.cards] : l.cards.map(hide) });
       if (x.bank) x.bank = x.bank.map(hide);
+      if (x.reserve && i !== p.i) x.reserve = x.reserve.map(hide);
       if (x.phantom && i !== p.i) x.phantom = hide(x.phantom);
     });
     g.modes = this.modes.map(m => ({ ...m, undo: null })); g.stale = [];
@@ -961,7 +1015,7 @@ class Mayhem extends Game {
   }
   /* Which augments everybody takes along to the next game. */
   takeHome() { for (const m of this.modes) m.undo?.(); return this.players.map(p => p.augs.map(a => a.id)); }
-  everyCard() { return [...this.draw, ...this.discard, ...this.piles.flatMap(p => p.cards), ...this.players.flatMap(p => [...p.hand, ...(p.bank || []), ...(p.phantom ? [p.phantom] : [])]), ...this.loans.flatMap(l => l.cards)]; }
+  everyCard() { return [...this.draw, ...this.discard, ...this.piles.flatMap(p => p.cards), ...this.players.flatMap(p => [...p.hand, ...(p.bank || []), ...(p.phantom ? [p.phantom] : []), ...(p.reserve || [])]), ...this.loans.flatMap(l => l.cards)]; }
 }
 
 /* Who has won the match? Equal hands share first place and both count it, so it takes two wins and
@@ -969,7 +1023,7 @@ class Mayhem extends Game {
 function champion(wins) { const top = Math.max(...wins); return top >= WINS && wins.filter(w => w === top).length === 1 ? wins.indexOf(top) : -1; }
 
 const TEXT = 'Choose an augment before every game and keep them all. The first to win two games takes the match.';
-const ARAM = 'All random: nobody chooses. Everyone gets three random augments, and three new ones every game. The first to win two games takes the match.';
+const ARAM = 'Everything is random: a new game mode and three new augments for everyone, every game. The first to win two games takes the match.';
 const api = { Mayhem, TEXT, ARAM, AUGS, BY, GAMBIT, EXTRAS, WINS, champion };
 if (node) module.exports = api;
 else root.TrinityMayhem = api;

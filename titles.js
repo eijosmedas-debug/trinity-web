@@ -38,15 +38,6 @@ function airstrike() {
     <circle cx="${shot}" cy="22" r="5.500" fill="#7b1210"/><path class="burn" fill="#ffd35e" d="M${shot - 8} 93H${shot + 8}L${shot} 119Z"/></g>`);
 }
 
-/* Storm Surge: the slanted letters again, in cold light and with lightning through them. */
-function surge() {
-  const r = row(JET, 'STORM SURGE', 8), id = 'ti' + ++nth, W = r.w;
-  const d = r.at.map(([x, [, p]]) => `<path transform="translate(${x})" fill-rule="evenodd" d="${p}"/>`).join('');
-  const bolt = `M-34 62 ${W * .16} 50 ${W * .13} 64 ${W * .43} 44 ${W * .4} 60 ${W * .72} 40 ${W * .69} 55 ${W + 30} 34 ${W * .735} 63 ${W * .76} 49 ${W * .44} 69 ${W * .47} 54 ${W * .17} 74 ${W * .2} 59Z`;
-  return svg('ti-surge', -36, -14, W + 70, 128, `<defs>${fade(id, [[0, '#f4fdff'], [.4, '#8fdcff'], [.7, '#3f8dff'], [1, '#2a3fd0']], 'gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"')}</defs>
-    <g transform="skewX(-13) translate(12)"><g stroke="#050b26" stroke-width="10" stroke-linejoin="round" fill="#050b26">${d}</g><g fill="url(#${id})">${d}</g><path fill="#fff" stroke="#0b1c5a" stroke-width="5" stroke-linejoin="round" paint-order="stroke" d="${bolt}"/></g>`);
-}
-
 /* Battle Royale: engraved court lettering with thick and thin lines, and the crown on the O. */
 const foot = (x, w = 18, y0 = 0, y1 = 100) => `M${x - 8} ${y0}H${x + w + 8}C${x + w + 1} ${y0 + 4} ${x + w} ${y0 + 8} ${x + w} ${y0 + 15}V${y1 - 15}C${x + w} ${y1 - 8} ${x + w + 1} ${y1 - 4} ${x + w + 8} ${y1}H${x - 8}C${x - 1} ${y1 - 4} ${x} ${y1 - 8} ${x} ${y1 - 15}V${y0 + 15}C${x} ${y0 + 8} ${x - 1} ${y0 + 4} ${x - 8} ${y0}Z`;
 const COURT = {
@@ -82,6 +73,26 @@ function domination() {
     <g fill="#1a0836" stroke="#1a0836" stroke-width="9" stroke-linejoin="round">${d}<path d="${flag}"/></g><g fill="url(#${id})" clip-path="url(#${id}u)">${d}</g><g fill="url(#${id}b)" clip-path="url(#${id}l)"><g transform="translate(4)">${d}</g></g><path class="flag" fill="#ff5fae" d="${flag}"/>`);
 }
 
+/* Arena: the heavy blocks as sunlit stone, on a row of arches. */
+BLOCK.E = [62, 'M0 0H62V22H24V39H54V60H24V78H62V100H0Z'];
+function arena() {
+  const r = row(BLOCK, 'ARENA', 9), id = 'ti' + ++nth, d = r.at.map(([x, [, p]]) => `<path transform="translate(${x})" fill-rule="evenodd" d="${p}"/>`).join(''), n = Math.round(r.w / 26), s = r.w / n;
+  const arches = Array.from({ length: n }, (_, k) => { const x = k * s + s * .24, w = s * .52; return `M${x.toFixed(1)} 124V${(110 + w / 2).toFixed(1)}A${(w / 2).toFixed(1)} ${(w / 2).toFixed(1)} 0 0 1 ${(x + w).toFixed(1)} ${(110 + w / 2).toFixed(1)}V124Z`; }).join('');
+  return svg('ti-arena', -8, -8, r.w + 16, 140, `<defs>${fade(id, [[0, '#fff3d2'], [.5, '#e8bd72'], [1, '#a8683a']], 'gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="124"')}</defs>
+    <g fill="#4a160c" stroke="#4a160c" stroke-width="12" stroke-linejoin="round">${d}<path d="M0 106H${r.w}V124H0Z"/></g><g fill="url(#${id})">${d}<path fill-rule="evenodd" d="M0 105H${r.w}V124H0Z${arches}"/></g>`);
+}
+
+/* The newer modes, and the modifiers in gold: the same heavy blocks, each in its own metal. */
+Object.assign(BLOCK, { C: [70, 'M22 0H50L70 20V34H47V30L40 23H32L24 31V69L32 77H40L47 70V64H70V80L50 100H22L0 78V22Z'], L: [60, 'M0 0H24V77H60V100H0Z'], S: [68, 'M20 0H66V22H30L24 27V33L30 39H50L68 56V82L50 100H2V78H38L44 73V67L38 61H18L0 44V18Z'],
+  U: [74, 'M0 0H24V69L32 77H42L50 69V0H74V78L52 100H22L0 78Z'], Y: [76, 'M0 0H26L38 34 50 0H76L50 62V100H26V62Z'], H: [74, 'M0 0H24V38H50V0H74V100H50V62H24V100H0Z'] });
+function block(cls, text, stops, edge) {
+  const r = row(BLOCK, text, 8), id = 'ti' + ++nth, d = r.at.map(([x, [, p]]) => `<path transform="translate(${x})" fill-rule="evenodd" d="${p}"/>`).join('');
+  return svg(cls, -8, -8, r.w + 16, 118, `<defs>${fade(id, stops, 'gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"')}</defs><g fill="${edge}" stroke="${edge}" stroke-width="12" stroke-linejoin="round">${d}</g><g fill="url(#${id})">${d}</g>`);
+}
+const colosseum = () => block('ti-blk', 'COLOSSEUM', [[0, '#fff0d8'], [.5, '#e0793c'], [1, '#8c2414']], '#2e0b06'), betrayer = () => block('ti-blk', 'BETRAYER', [[0, '#ffd9dc'], [.5, '#e2334a'], [1, '#6d0a24']], '#26040d');
+const reload = () => block('ti-blk', 'RELOAD', [[0, '#eafff4'], [.5, '#4fd6a0'], [1, '#13705a']], '#04231c'), armsrace = () => block('ti-blk', 'ARMS RACE', [[0, '#fbffd6'], [.5, '#c6d23c'], [1, '#5f7414']], '#1c2206'), doubledown = () => block('ti-blk', 'DOUBLE DOWN', [[0, '#e6f6ff'], [.5, '#4fa6f2'], [1, '#1c3f9c']], '#06122e');
+const gold = name => block('ti-mod', name.toUpperCase(), [[0, '#fff6cf'], [.45, '#f6c64c'], [.55, '#c98a22'], [1, '#ffe08a']], '#241503');
+
 /* Banking War: the heavy blocks struck in gold, on green, with the edge of a coin. */
 function banking() {
   const r = row(BLOCK, 'BANKING WAR', 8), id = 'ti' + ++nth;
@@ -116,10 +127,10 @@ function random() {
   return svg('ti-rnd', -22, -24, r.w + 44, 152, `<defs>${TONES.map(([a, b], k) => fade(id + k, [[0, a], [1, b]], 'gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="100"')).join('')}</defs><g fill="none" stroke-linecap="round" stroke-linejoin="round">${r.at.map(([x, [w, p], i]) => `<g transform="translate(${x} ${DROP[i % 6]}) rotate(${TILT[i % 6]} ${w / 2} 50)"><path stroke="#0f0a0c" stroke-width="43" d="${p}" transform="translate(0 4)"/><path stroke="#fff4dc" stroke-width="36" d="${p}"/><path stroke="url(#${id}${(i * 2 + 1) % 3})" stroke-width="26" d="${p}"/></g>`).join('')}</g>`);
 }
 
-const DRAW = { classic, airstrike, royale, domination, mayhem, aram, surge, banking, random };
+const DRAW = { classic, airstrike, royale, domination, arena, colosseum, betrayer, reload, armsrace, doubledown, mayhem, aram, banking, random };
 /* What is being played: the mode, Mayhem, or both. */
 const title = (mode, augs) => [augs === 'aram' ? 'aram' : augs && 'mayhem', (mode !== 'classic' || !augs) && mode].filter(m => DRAW[m]).map(m => DRAW[m]()).join('');
 /* With Tour Guide: the name, a dash and the mode it brought. Below that every game mode that is on, the one of the table first. */
 const tour = (mode, augs, added, name) => `<span class="tn-row">${title('classic', augs)}${added.map(id => `<span class="tn-add"><i class="tn-dash"></i>${DRAW[id]()}</span>`).join('')}</span><span class="tn-on">${[...(mode === 'classic' ? [] : [mode]), ...added].map(id => `<span><img src="art/mode-${id}.webp" alt="">${name(id)}</span>`).join('')}</span>`;
-root.TrinityTitles = { title, tour, DRAW };
+root.TrinityTitles = { title, tour, gold, DRAW };
 })(typeof self !== 'undefined' ? self : this);

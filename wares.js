@@ -7,10 +7,10 @@
 const RARITY = ['green', 'blue', 'red'];
 const AUGMENTS = {
   green: ['Moral Dilemma', 'Acceleration', 'Asymmetric Trade', 'Black Knight', 'Chain Reaction', 'Dead Mans Hand', 'EMP Burst', 'Escape Artist', 'First Strike', 'Gambit', 'Minimal Hand', 'Mulligan', 'Revenge', 'Saboteur', 'Second Phase', 'Shell Game', 'Simon Says', 'Immovable Object', 'Snake Oil Salesman'],
-  blue: ['Circular Economy', 'Cloning Device', 'Fear of Missing Out', 'Gambit Pro', 'Leverage', 'Lottery Winner', 'Malware', 'One-time Rewind', 'Power Switch', 'Public Transport', 'Quick Draw', 'Risk Management', 'Robin Hood', 'Tax Deduction', 'Calculated Move', 'Roulette', 'Timeloop', 'Void Reactor', 'Interest', 'Extended Mag'],
-  red: ['Capitalist', 'Challenger', 'Conqueror', 'Consumer Loan', 'Death Grip', 'Exit Plan', 'Exodia Prep', 'First Aid Kit', 'Gambit High Roller', 'Game Changer', 'Gold Digger', 'Lucky Wheel', 'Momentum', 'No Hablo Ingles', 'Online Guru', 'Phantom Hands', 'Safe Browsing', 'Tour Guide', 'Visionary', 'High Stakes'],
+  blue: ['Circular Economy', 'Cloning Device', 'Fear of Missing Out', 'Gambit Pro', 'Leverage', 'Lottery Winner', 'Malware', 'One-time Rewind', 'Power Switch', 'Public Transport', 'Quick Draw', 'Risk Management', 'Robin Hood', 'Tax Deduction', 'Calculated Move', 'Roulette', 'Timeloop', 'Void Reactor', 'Interest', 'Extended Mag', 'Complaint Letter', 'Highway', 'Trinity All Star', 'Cloaking Device'],
+  red: ['Capitalist', 'Challenger', 'Conqueror', 'Consumer Loan', 'Death Grip', 'Exit Plan', 'Exodia Prep', 'First Aid Kit', 'Gambit High Roller', 'Game Changer', null, 'Lucky Wheel', 'Momentum', 'No Hablo Ingles', 'Online Guru', 'Phantom Hands', 'Safe Browsing', 'Tour Guide', 'Visionary', 'High Stakes', 'Accountability'],
 };
-const ALL = RARITY.flatMap(r => AUGMENTS[r].map((name, i) => ({ id: `${r}-${i}`, rarity: r, name })));
+const ALL = RARITY.flatMap(r => AUGMENTS[r].map((name, i) => ({ id: `${r}-${i}`, rarity: r, name })).filter(a => a.name));      // null: no longer an augment, and its number is not used again
 
 // Set A of the turn tokens has a gold rim, set B a plain one.
 const TOKENS = { origin: 'Origin', blade: 'Blade', segment: 'Segment', triad: 'Triad', runic: 'Runic', gear: 'Gear', chevron: 'Chevron', elemental: 'Elemental', compass: 'Compass', circuit: 'Circuit', crystal: 'Crystal', infinity: 'Infinity', flow: 'Flow', cog: 'Clockwork', orbit: 'Orbit', flame: 'Wildfire', relay: 'Serpent', shard: 'Laurel', sweep: 'Sweep', split: 'Split', credit: 'Credit' };
@@ -119,7 +119,7 @@ const SLOTS = {
   seven: { name: 'Draw 2 with a 7', base: 'Plain Blow', text: 'The bill grows with every 7, and hits harder each time.', when: 'On whoever must answer your 7' },
   six: { name: 'Play again with a 6', base: 'Golden Circle', text: 'A golden arrow draws a circle around the middle of the table.', when: 'When a 6 lets you play again' },
   five: { name: 'Discard with a 5', base: 'Red Fire', text: 'The card burns up, and rises from its embers on the discard pile.', when: 'On the cards you discard with a 5' },
-  revive: { name: 'Death Grip', base: 'Holy Light', text: 'A pillar of light and a pair of wings lift them up.', when: 'On the player you bring back with Death Grip' },
+  revive: { name: 'Death Grip', base: 'Violet Storm', text: 'Purple lightning strikes them, and they come back in a blast.', when: 'On the player you bring back with Death Grip' },
   next: { name: 'Next game', base: 'Scorched Earth', text: 'The screen burns away, and the ashes fall off the next table.', when: 'On the way from the score to the next game' },
   four: { name: 'Colour with a 4', base: 'Plain Colour', text: 'The colour spreads like a drop in a pond.', when: 'Over the whole table, in the colour you choose' },
   zero: { name: 'Eliminate with four 0s', base: 'The Verdict', text: 'A seal burns under their hand, four blades strike as one, and the blow tears their cards apart.', when: 'On whoever you eliminate with all four 0s' },
@@ -133,28 +133,19 @@ const EFFECTS = {
   lights: { name: 'Fight Night', slot: 'duel', rarity: 'green', text: 'Lights out, two spotlights and the bell.' },
   laser: { name: 'Laser Beam', slot: 'finish', rarity: 'red', text: 'Locks on, charges up and blasts their hand away.' },
   hole: { name: 'Black Hole', slot: 'finish', rarity: 'red', text: 'Light itself bends around it. It draws their cards out long and thin, swallows them one by one, and collapses.' },
-  sword: { name: 'Skyfall', slot: 'finish', rarity: 'red', text: 'A great sword hangs over them. It is stabbed through their cards into the earth, driven in deeper, and tears the ground open.' },
   overload: { name: 'Overload', slot: 'finish', rarity: 'red', text: 'Strike after strike of lightning from your hand, until their cards are ash and a ring of smoke rolls out from them.' },
-  arrows: { name: 'Rain of Arrows', slot: 'finish', rarity: 'blue', text: 'The sky fills with arrows. Wave after wave stays stuck in the table and their cards, until the last one tears them apart.' },
   disco: { name: 'Disco Inferno', slot: 'win', rarity: 'red', text: 'A mirror ball, sound waves and a groove of its own.' },
   fireworks: { name: 'Fireworks', slot: 'win', rarity: 'blue', text: 'Rockets over the whole table.' },
-  lanterns: { name: 'Night of Lanterns', slot: 'win', rarity: 'blue', text: 'Paper lanterns rise into a quiet sky.' },
   bolts: { name: 'Golden Lightning', slot: 'win', rarity: 'green', text: 'Three bolts strike your name and draw the winner’s box.' },
-  cannon: { name: 'Cannonball', slot: 'seven', rarity: 'blue', text: 'The bill arrives by cannon.' },
-  bats: { name: 'Swarm of Bats', slot: 'seven', rarity: 'green', text: 'They fly from your hand to theirs.' },
   fork: { name: 'Forked Lightning', slot: 'six', rarity: 'blue', text: 'Leaps from your hand and strikes your 6 on the pile, on a new side every time.' },
   ghost: { name: 'Ghost Fire', slot: 'five', rarity: 'green', text: 'A cold flame, the colour of the sea.' },
   dust: { name: 'Turned to Dust', slot: 'five', rarity: 'blue', text: 'The card crumbles, and the wind takes it.' },
-  shards: { name: 'Shattered', slot: 'five', rarity: 'blue', text: 'Cracks, and breaks into pieces.' },
   abyss: { name: 'The Void', slot: 'five', rarity: 'red', text: 'A hole opens and swallows the card.' },
-  storm: { name: 'Violet Storm', slot: 'revive', rarity: 'red', text: 'Purple lightning strikes them, and they come back in a blast.' },
   shark: { name: 'Maelstrom', slot: 'next', rarity: 'red', text: 'A whirlpool, a great wave, and the deep sea cracks the glass.' },
   whirl: { name: 'The Whirl', slot: 'next', rarity: 'blue', text: 'A portal drags the whole table in, and then breaks like glass.' },
   deck: { name: 'Full Deck', slot: 'next', rarity: 'blue', text: 'A whole deck covers the screen, card by card.' },
-  drapes: { name: 'Grand Curtain', slot: 'next', rarity: 'green', text: 'Heavy red velvet closes, and opens on the next act.' },
   realms: { name: 'The Four Realms', slot: 'four', rarity: 'red', text: 'Every colour has a world of its own: embers, crystal, thunder and a clover grove.' },
   aurora: { name: 'Northern Lights', slot: 'four', rarity: 'blue', text: 'Curtains of light over the whole table, in your colour.' },
-  silk: { name: 'Royal Silk', slot: 'four', rarity: 'green', text: 'Heavy silk in slow folds.' },
   hall: { name: 'The Grand Hall', slot: 'four', rarity: 'green', text: 'Art deco fans, inlaid in the floor.' },
   rewind: { name: 'Borrowed Time', slot: 'zero', rarity: 'red', text: 'They are turned back in time: cards fade in and out of their hand, faster and faster, until it blows up.' },
   wake: { name: 'The Wake', slot: 'one', rarity: 'blue', text: 'A wake runs through the water from one pile to the other.' },
@@ -234,7 +225,7 @@ const CHALLENGES = [
   { id: 'comeback', name: 'Comeback', icon: 'pass', text: n => `Win ${n} matches after being 6 or more cards behind`, goals: [2, 8, 20], at: p => p.underdog },
   { id: 'hand', name: 'Card Shark', icon: 'cards', text: n => `Play ${n.toLocaleString('en-US')} cards`, goals: [500, 2500, 10000], at: p => p.cards },
   { id: 'cup', name: 'Contender', icon: 'trophy', text: n => `Win ${n} tournament matches`, goals: [3, 10, 25], at: p => p.cupWins },
-  { id: 'collector', name: 'Collector', icon: 'eye', text: n => `Find ${n} different augments`, goals: [20, 40, 59], at: p => Object.keys(p.augs).length },
+  { id: 'collector', name: 'Collector', icon: 'eye', text: n => `Find ${n} different augments`, goals: [20, 40, 63], at: p => Object.keys(p.augs).length },
 ];
 
 const api = { GRIP, FEATS, SLOTS, EFFECTS, effectPrice, RARITY, AUGMENTS, ALL, TOKENS, SOLD_TOKENS, XP, matchXP, PASS, PASS_TITLES, passAt, WEEKLY, weekOf, weeklyFor, CHALLENGES, STEPS, HEROES, EDITIONS, PORTRAITS, SOLD_TITLES, CHANCE, LOOT, SURE, PER, PRODUCTS, STAGES, RIVALS, FIELD, BOARDS, PRIZES, VISION, rarityOf, spares, open };

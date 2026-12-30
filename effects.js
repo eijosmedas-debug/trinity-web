@@ -254,7 +254,7 @@ function zap(c, x0, y0, x1, y1, tone, k = 1) {
   anim(e, { opacity: [1, .25, 1, .8, 0], offset: [0, .14, .24, .5, 1] }, 330 * c.T, { easing: 'linear' });
 }
 const revive = {
-  /* The standard one. Light breaks out of the ground, grows into a pillar, and lifts the player up on wings. */
+  /* Holy Light. Violet Storm (tricks.js) is the standard one now: this only stands in where that can not be loaded. Light breaks out of the ground, grows into a pillar, and lifts the player up on wings. */
   async standard(c) {
     const { foe, k, T: s } = c, x = foe.x, y = foe.y, z = foe.size, base = Math.min(y + z * .72, c.H - 6), RISE = 760, up = base + 60;
     T.sfx('holy', { rise: RISE * s, pan: T.panOf(x) });
@@ -300,8 +300,8 @@ const heavy = { ...(window.TrinityRuin && undone.kit && window.TrinityRuin(T, un
 for (const id in heavy) if (id !== 'warm') finish[id] = c => { const z = { cy: c.H * .47, ...c, pieces: () => pieces(c) }; return heavy[id](z); };      // the other duel wins, with the same tools: ruin.js and blows.js
 const { warm: glory, ...glories } = (window.TrinityGlory && undone.kit && window.TrinityGlory(T, { ...undone.kit, edge })) || {}; Object.assign(win, glories, { standard: glories.coins });
 const { warm: begin_, ...starts } = (window.TrinityStarts && undone.kit && window.TrinityStarts(T, { ...undone.kit, edge, put })) || {}; Object.assign(duel, starts);
-const { warm: trick, ...tricks } = (window.TrinityTricks && undone.kit && window.TrinityTricks(T, [undone.kit, window.TrinityZero(T).kit].map(kit => ({ ...kit, edge, bolted, leap })))) || {}; Object.assign(eight, tricks.eight); Object.assign(seven, tricks.seven); Object.assign(revive, tricks.revive); Object.assign(next, tricks.next); if (window.TrinityWaste && undone.kit) Object.assign(five, window.TrinityWaste(T, undone.kit.HEAD).slot);      // what an 8, a 7 and Death Grip do: tricks.js
-const warm = (slot, id) => (/eight|seven|revive/.test(slot) ? trick?.(id) : slot === 'win' ? id !== 'bolts' && glory?.(id === 'standard' ? 'coins' : id) : slot === 'duel' ? begin_?.(id) : slot === 'zero' ? undone.warm?.(id === 'standard' || !id ? 'verdict' : id) : slot === 'finish' ? (blows[id] ? hit : heavy[id] && ruin)?.(id) : null);
+const { warm: trick, ...tricks } = (window.TrinityTricks && undone.kit && window.TrinityTricks(T, [undone.kit, window.TrinityZero(T).kit].map(kit => ({ ...kit, edge, bolted, leap })))) || {}; Object.assign(eight, tricks.eight); Object.assign(seven, tricks.seven); Object.assign(revive, tricks.revive); if (revive.storm) revive.standard = revive.storm; Object.assign(next, tricks.next); if (window.TrinityWaste && undone.kit) Object.assign(five, window.TrinityWaste(T, undone.kit.HEAD).slot);      // what an 8, a 7 and Death Grip do: tricks.js
+const warm = (slot, id) => (/eight|seven|revive/.test(slot) ? trick?.(slot === 'revive' ? 'storm' : id) : slot === 'win' ? id !== 'bolts' && glory?.(id === 'standard' ? 'coins' : id) : slot === 'duel' ? begin_?.(id) : slot === 'zero' ? undone.warm?.(id === 'standard' || !id ? 'verdict' : id) : slot === 'finish' ? (blows[id] ? hit : heavy[id] && ruin)?.(id) : null);
 const ALL = { duel, finish, win, eight, seven, six, five, ten, revive, next, four, zero, one };
 
 /* ---------- the stage in the store ---------- */
