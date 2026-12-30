@@ -22,7 +22,7 @@ function begin(n) {
   if (match.aram) return { aram: true };      // three new ones every game
   return { augs: match.augs, drawn: match.drawn, pool: i => (i === 0 ? own : null) };
 }
-function reset() { match = stage = dealing = null; hideCard(); putDown(); $('draft').hidden = true; $('trays').textContent = $('fates').textContent = ''; }
+function reset() { match = stage = dealing = null; hideCard(); putDown(); $('draft').hidden = true; $('trays').textContent = $('fates').textContent = ''; document.body.classList.remove('emped', 'nopower'); }
 /* The next game starts from the portraits, not from this table. */
 const fresh = () => !!TrinityOnline.table?.match && TrinityOnline.table.match.round === 1;
 function over(ranking) {
@@ -967,6 +967,55 @@ function fates(m) {
   const out = m.col + m.ph / 2 + 22;
   e.style.cssText = `left:${m.W / 2}px;top:${m.phone ? m.high - 4 - Math.min(2, Math.ceil(list.length / 2)) * 23 : m.high}px;--gap:${2 * out}px;--wide:${m.phone ? m.W - 8 : Math.max(150, Math.min(290, m.W / 2 - out - 20))}px`;
 }
+/* ---------- what lasts ----------
+   EMP Burst and Power Switch can be seen on the table for as long as they count. EMP: a wave goes out from the middle again and
+   again, and now and then electricity leaps over the table and out of the dead augments. Power Switch: the table goes grey, as
+   if somebody had pulled the plug, and every card that is played is crossed out with the seal of the 8, because it does nothing.
+   All of it follows the game itself, so it is there after a reload as well, and gone the moment the game says so. */
+const DUD = '<svg class="dud" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="disc" r="41"/><circle class="ring" r="40"/><circle class="thin" r="46"/><circle class="thin" r="34.500"/><path class="bar" pathLength="1" d="M-28-28 28 28"/></svg>';
+let storm = 0, beat = 0;
+function lasting() {
+  const g = T.game, live = on() && !g.over && !g.dead, emp = live && !!g.emp, off = live && !!g.nofx, b = document.body, was = b.classList.contains('nopower');
+  b.classList.toggle('emped', emp); b.classList.toggle('nopower', off);
+  if (off !== was && !calm.matches) (off ? shutDown : comeOn)();
+  for (const e of document.querySelectorAll('#cards .dud')) { const id = e.parentElement.dataset.id; if (!off || !g.piles.some(p => p.cards.some(c => c.id === id))) { if (!off && !calm.matches) animate(e, { opacity: [1, 0], scale: [1, 1.5] }, 420).finished.then(() => e.remove(), () => e.remove()); else e.remove(); } }
+  if (emp && !storm && !calm.matches) { beat = 0; storm = setInterval(crackle, 260); } else if (!emp && storm) { clearInterval(storm); storm = 0; }
+}
+/* The light goes: it flickers, and what is left of it runs together into a line and is gone, like an old television. */
+function shutDown() {
+  const e = $('dark'), m = T.metrics(), k = pace(); sfx('poweroff', { ms: 700 * k });
+  animate(e, { opacity: [0, 1, .15, .9, .3, 1, 1], offset: [0, .1, .2, .34, .46, .6, 1], easing: 'steps(1, end)' }, 720 * k, { easing: 'linear', fill: 'none' });
+  const line = el('div', 'tvline'); $('fx').append(line); animate(line, { transform: ['scale(1, 60)', 'scale(1, 1)', 'scale(.75, .7)', 'scale(0, .5)'], opacity: [0, .95, 1, 0], offset: [0, .42, .7, 1] }, 620 * k, { easing: 'ease-in' }).finished.then(() => line.remove(), () => line.remove());
+  M.flash(m.W / 2, m.cy, 260, '#dfe8f2', { life: 420, a: .5, delay: 380 });
+}
+function comeOn() { animate($('dark'), { opacity: [1, .2, .9, 0], offset: [0, .25, .5, 1], easing: 'steps(1, end)' }, 560 * pace(), { easing: 'linear', fill: 'none' }); }
+const EMP = '#58b8ff', PALE = '#d9f1ff', rnd = (a, b) => a + Math.random() * (b - a);
+/* A leap of electricity from a to b, in a few crooked steps. */
+function arc(ax, ay, bx, by, thick = 34) {
+  const n = 3, d = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / (d || 1), ny = (bx - ax) / (d || 1); let x = ax, y = ay;
+  for (let i = 1; i <= n; i++) { const o = i < n ? rnd(-.16, .16) * d : 0, X = ax + (bx - ax) * i / n + nx * o, Y = ay + (by - ay) * i / n + ny * o; for (const [c, a, h] of [[EMP, .9, thick], [PALE, .8, thick * .6]]) M.cast?.({ k: 'bolt', x: (x + X) / 2, y: (y + Y) / 2, w: Math.hypot(X - x, Y - y) * 1.12, h, rot: Math.atan2(Y - y, X - x), life: 230, delay: (i - 1) * 28, c, a, in: 0, out: .5 }); x = X; y = Y; }
+  M.sparks(bx, by, 7, PALE, { speed: [60, 380], c2: EMP }); M.flash(bx, by, 84, EMP, { life: 240, a: .6 });
+}
+function crackle() {
+  const g = T.game; if (!on() || !g.emp || g.dead || !document.body.classList.contains('playing')) { clearInterval(storm); storm = 0; return; }
+  if (document.hidden || !$('draft').hidden || document.querySelector('dialog[open]')) return;
+  const m = T.metrics(), k = m.phone ? .62 : 1;
+  if (beat++ % 13 === 0) {      // the wave, every three seconds or so
+    const wide = Math.max(m.W, m.H) * 1.25;
+    M.shock(m.W / 2, m.cy, wide, EMP, { life: 1500, a: .5 }); M.shock(m.W / 2, m.cy, wide * .8, PALE, { life: 1500, delay: 130, a: .22 }); M.cast?.({ k: 'glow', x: m.W / 2, y: m.cy, w: 300 * k, s0: .5, s1: 1.5, life: 620, c: EMP, a: .4, in: .1, out: .7 }); M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 1300, c: EMP, a: .4, in: .45, out: .5 });
+  } else if (Math.random() < .28) {
+    const dead = Math.random() < .5 && [...document.querySelectorAll('.tray .mx')].filter(e => e.offsetWidth), t = dead?.length ? dead[Math.floor(Math.random() * dead.length)].getBoundingClientRect() : null;
+    if (t) { const x = t.left + t.width / 2, y = t.top + t.height / 2; arc(x - rnd(20, 44) * k, y + rnd(-34, 34) * k, x + rnd(20, 44) * k, y + rnd(-34, 34) * k, 24 * k); }
+    else { const w = rnd(0, Math.PI * 2), r = rnd(110, 230) * k, x = rnd(.16, .84) * m.W, y = m.cy + rnd(-.24, .24) * m.H; arc(x, y, x + Math.cos(w) * r, y + Math.sin(w) * r * .7, 36 * k); }
+  }
+}
+/* A card that was played while the effects are off. */
+function cross(cards) {
+  const e = T.el(cards.at(-1).id); if (!e || !T.game.nofx) return; for (const c of cards) T.el(c.id)?.querySelector('.dud')?.remove();
+  e.insertAdjacentHTML('beforeend', DUD); if (calm.matches) return; const s = e.lastElementChild, k = pace(), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  sfx('skip', { ms: 230 * k }); animate(s, { scale: [2.1, .9, 1], opacity: [0, 1, 1], offset: [0, .6, 1] }, 340 * k); animate(s.querySelector('.bar'), { strokeDashoffset: [1, 0] }, 200 * k, { delay: 220 * k });
+  setTimeout(() => { M.flash(x, y, 190, '#ff3b4e', { a: .45 }); M.land(x, y, 110); }, 200 * k);
+}
 /* Where your card under Phantom Hands lies: right above that augment. x, y, w, h: the card; mid, tall: card and augment
    together, which is where you can drop one. Worked out from where the tray is going, not from where it is on its way. */
 function nest(m = T.metrics()) {
@@ -1126,9 +1175,9 @@ const handlers = {
     if (!calm.matches) return void await Promise.all([stop && T.mend(), T.raise(p, by, stop)]);
     sfx('violet', { at: [0], blast: 300 }); layout(); await Promise.all([stop && T.mend(), big(p === 0 ? 'You are back' : `${nameOf(p)} is back`, 1000)]); if (stop) await big('Game on', 900);
   },
-  async emp({ p }) { say(`All augments are disabled until ${whose(p)} next turn.`); layout(); const m = T.metrics(); sfx('thunder'); if (!calm.matches) { M.blow?.(m.W / 2, m.cy, 260, '#6fcbff', { n: 80 }); M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 900, c: '#58b8ff', a: .8, in: 0, out: .9 }); } await wait(650 * pace()); },
+  async emp({ p }) { sfx('surge', { ms: 500, vol: .7 }); say(`All augments are disabled until ${whose(p)} next turn.`); layout(); const m = T.metrics(); sfx('thunder'); if (!calm.matches) { M.blow?.(m.W / 2, m.cy, 260, '#6fcbff', { n: 80 }); M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 900, c: '#58b8ff', a: .8, in: 0, out: .9 }); } await wait(650 * pace()); },
   async empOver() { say('The augments work again.'); layout(); sfx('unlock'); await wait(350 * pace()); },
-  async power({ p }) { say(`Card effects are off until ${whose(p)} next turn.`); layout(); const m = T.metrics(); sfx('thunder'); if (!calm.matches) M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 900, c: '#ffcf6b', a: .7, in: 0, out: .9 }); await wait(600 * pace()); },
+  async power({ p }) { say(`Card effects are off until ${whose(p)} next turn.`); layout(); const m = T.metrics(); if (!calm.matches) M.cast?.({ k: 'edge', x: m.W / 2, y: m.H / 2, w: m.W, h: m.H, life: 900, c: '#8d97a5', a: .7, in: 0, out: .9 }); await wait(600 * pace()); },
   async powerOver() { say('Card effects are back on.'); layout(); sfx('unlock'); await wait(350 * pace()); },
   async chainOff({ p }) { say(`${nameOf(p)} ${verb(p, 'ignore', 'ignores')} it.`); layout(); await wait(400 * pace()); },
   async newPile() { say('The pile in play goes to the discard pile, and a new card is turned up.'); sfx('shuffle'); layout(); await wait(750 * pace()); },
@@ -1164,5 +1213,5 @@ function effect(n, k, quad) {
   if (n === 11 && k > 1 && h('challenger') && !(g.duel && !g.duel.final)) return 'Duel an enemy, and keep only three cards';
   return '';
 }
-return { unshow: hideCard, nest, refuses, usable, use, showDrawn, before, on, begin, reset, fresh, over, agent, handlers, zoom, room, below, icons, trays, asides, effect, never, WHY, REASON, BY, get match() { return match; } };
+return { unshow: hideCard, nest, refuses, usable, use, showDrawn, before, on, begin, reset, fresh, over, agent, handlers, lasting, cross, zoom, room, below, icons, trays, asides, effect, never, WHY, REASON, BY, get match() { return match; } };
 };

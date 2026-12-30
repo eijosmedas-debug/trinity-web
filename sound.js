@@ -264,6 +264,13 @@ const SOUNDS = {
     slam(S, t + .012, { g: .85 * g, f: 44 - 6 * hard, d: 1 + .6 * hard, pan: pan * .5, echo: .8 });
     air(S, t + .06, { kind: 'brown', type: 'lowpass', f: [420, 170, 90], a: .05, hold: .3, d: 1.2 + hard, g: 1.3 * g, gusts: [7, .8], pan: pan * .4, echo: .7, drive: true });
   },
+  /* The plug is pulled: a heavy switch, and everything that hummed runs down. */
+  poweroff(S, t, { ms = 700 }) {
+    const d = ms / 1000;
+    strike(S, t, 'iron', { f: 150, d: .16, g: .4, echo: .3 }); slam(S, t + .02, { g: .5, f: 46, d: .7, echo: .6 });
+    air(S, t + .05, { f: [900, 260, 60], q: 5, a: .02, hold: d * .3, d: d * 1.1, g: .7, echo: .3, drive: true }); air(S, t + .05, { type: 'lowpass', f: [420, 140, 45], a: .02, hold: d * .3, d: d * 1.3, g: .9, drive: true });
+    grit(S, t + d * .1, { n: 26, d: d * .5, g: .3, f: 3000, q: .6, len: 1.2, echo: .3 });
+  },
   /* It leaps across the table and runs around a frame: a dense, uneven crackle. */
   surge(S, t, { ms = 700, pan = 0 }) {
     const d = ms / 1000;

@@ -599,7 +599,7 @@ function layout() {
   { const e = $('pick-tags'), html = tags.join(''); if (e.dataset.t !== html) { e.dataset.t = html; e.innerHTML = html; } }
   const clear = canHover.matches ? m.h * (grow - 1) : 0;      // room for the open card
   const near = beside && m.W / 2 - half >= icons.w + 126, youX = beside ? m.W / 2 - half - 58 : MX.on() && m.W >= 1180 ? 290 : 62;      // near: your augments fit between the edge and your count
-  MX.trays(m, boxes, handTop, { ...icons, right: near ? m.W / 2 + half + 120 : m.W - youX - 58 - icons.w, low: near ? 0 : m.H - handTop + clear + 10, near });
+  MX.trays(m, boxes, handTop, { ...icons, right: near ? m.W / 2 + half + 120 : m.W - youX - 58 - icons.w, low: near ? 0 : m.H - handTop + clear + 10, near }); MX.lasting();
   MX.asides(place, m, boxes, handTop, beside && half);
   for (const [id, e] of els) if (!placed.has(id)) e.classList.add('buried');
 
@@ -3282,6 +3282,7 @@ const on = {
     dropped = null;
     if (!game.lock) tint = null;
     await throwDown(cards);
+    if (quiet === 'off') MX.cross(cards);
   },
   async draw({ p, cards, why }) {
     if (!cards.length) return;
