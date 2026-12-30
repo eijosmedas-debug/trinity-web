@@ -25,7 +25,7 @@ const FLAGS = {
   tournament: ['Win a tournament', 1, () => P.tournament], trinity: ['Reach level 100', 100, () => level().n],
 };
 // Where the hole is in each picture: centre x, centre y, width, picture width, picture height.
-const RING = { iron: [104.8, 130, 142, 210, 244], bronze: [105.9, 134.5, 148, 212, 246], silver: [105.9, 133, 149, 212, 246], gold: [106.4, 134.5, 149, 214, 250], emerald: [105, 135.5, 144, 210, 248], diamond: [102.9, 136, 141, 206, 246], master: [107, 134, 146, 214, 246], grandmaster: [105.6, 134, 151, 214, 250], champion: [126.8, 145.5, 177, 256, 278] };
+const RING = { iron: [104.8, 130, 142, 210, 244], bronze: [105.9, 134.5, 148, 212, 246], silver: [105.9, 133, 149, 212, 246], gold: [106.4, 134.5, 149, 214, 250], emerald: [105, 135.5, 144, 210, 248], diamond: [102.9, 136, 141, 206, 246], master: [107, 134, 146, 214, 246], grandmaster: [116.4, 139.8, 151, 235.6, 255.8], champion: [126.8, 145.5, 177, 256, 278] };
 const HOLE = [185, 370, 238, 370, 1110];      // every banner is made on the same pattern
 const BOT_LOOK = { easy: ['iron', null], medium: ['silver', 'prism'], smart: ['diamond', 'lightning'], aggressive: ['grandmaster', 'smoke'], defensive: ['emerald', 'luck'] };
 const BOT_FLAGS = [[null], ['first'], ['first', 'masquerade', 'duelist'], ['prism', 'luck', 'roller'], ['smoke', 'lightning', 'airborne'], ['brilliant', 'unbroken', 'zero'], ['brilliant', 'duelist', 'unbroken'], ['zero', 'crown', 'tournament'], ['crown', 'trinity', 'tournament']];
