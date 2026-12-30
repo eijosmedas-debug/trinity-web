@@ -75,7 +75,7 @@ const rate = () => P.games ? (P.wins / P.games * 100).toFixed(1) + '%' : '–';
 
 const plain = id => id.replace(/-(gold|ruby|sapphire)$/, ''), photoName = id => id === 'efficiency' ? 'Efficiency' : id === 'masterwork' ? 'Masterwork' : `${PHOTOS[plain(id)]}${id === plain(id) ? '' : `, ${W.EDITIONS[id.split('-')[1]] || 'Gold'}`}`;
 const photoOpen = id => !!P.heroes || (/-(ruby|sapphire)$/.test(id) ? P.portraits.includes(id) : id === 'efficiency' ? P.wins >= 500 : id === 'masterwork' ? !!P.whole : id.endsWith('-gold') ? P.gold === id : true);
-const borderOpen = id => RANKS.findIndex(r => r[0] === id) <= tier(P.best);
+const borderOpen = id => !!P.borders || RANKS.findIndex(r => r[0] === id) <= tier(P.best);
 const bannerOpen = id => P.suits.includes(id) || !!FLAGS[id] && FLAGS[id][2]() >= FLAGS[id][1];
 const picks = () => Math.min(CHOICE.length, Math.floor(level().n / 20)) - P.suits.filter(id => CHOICE.includes(id)).length;      // how many banners are still to be chosen
 const canPick = id => id.endsWith('-gold') ? !P.heroes && !P.gold && P.wins >= 100 : CHOICE.includes(id) && !P.suits.includes(id) && picks() > 0;
@@ -1321,12 +1321,13 @@ function gift(id, list) {
   for (const [k, v] of list) {
     if (k === 'heroes') { P.heroes = true; for (const x of W.PORTRAITS) add('portraits', x); got.push('Every hero portrait'); }
     else if (k === 'banners') { for (const x of Object.keys(BANNERS)) add('suits', x); P.crowned = true; got.push('Every banner'); }
+    else if (k === 'borders') { P.borders = true; got.push('The border of every rank, up to Conqueror'); }
     else if (k === 'credit') { P.coins += v; got.push(`${num(v)} credits`); } else if (k === 'vision') { P.vision += v; got.push(`${num(v)} Vision coins`); } else if (k === 'pack') { P.stock.pack = (P.stock.pack || 0) + v; got.push(`${v} ${v === 1 ? PACKS.pack : 'packs'}`); }
     else if (k === 'title') { add('titles', v); got.push(`The title ${v}`); } else if (k === 'token') { add('tokens', v); got.push(`${W.TOKENS[v]} turn token`); } else if (k === 'portrait') { add('portraits', v); got.push(photoName(v)); } else if (k === 'effect' && W.EFFECTS[v]) { add('effects', v); got.push(W.EFFECTS[v].name); }
   }
   tell(`Code redeemed: ${got.join(', ')}`); save(); TrinitySound?.play('paid');
-  const all = list.some(x => x[0] === 'heroes'), flags = list.some(x => x[0] === 'banners');
-  return `<p>${got.map(esc).join('<br>')}</p>${all ? `<div class="gotheroes">${[...Object.keys(PHOTOS).flatMap(h => ['-gold', '-ruby', '-sapphire'].map(e => h + e)), 'efficiency', 'masterwork'].map(x => face(x)).join('')}</div><button class="gold" type="button" data-go="looks">Choose your portrait</button>` : ''}${flags ? `<div class="gotflags">${Object.keys(BANNERS).map(x => `<figure>${banner(x)}<figcaption>${BANNERS[x]}</figcaption></figure>`).join('')}</div>${all ? '' : '<button class="gold" type="button" data-go="looks">Choose your banner</button>'}` : ''}`;
+  const all = list.some(x => x[0] === 'heroes'), flags = list.some(x => x[0] === 'banners'), rims = list.some(x => x[0] === 'borders');
+  return `<p>${got.map(esc).join('<br>')}</p>${all ? `<div class="gotheroes">${[...Object.keys(PHOTOS).flatMap(h => ['-gold', '-ruby', '-sapphire'].map(e => h + e)), 'efficiency', 'masterwork'].map(x => face(x)).join('')}</div><button class="gold" type="button" data-go="looks">Choose your portrait</button>` : ''}${flags ? `<div class="gotflags">${Object.keys(BANNERS).map(x => `<figure>${banner(x)}<figcaption>${BANNERS[x]}</figcaption></figure>`).join('')}</div>${all ? '' : '<button class="gold" type="button" data-go="looks">Choose your banner</button>'}` : ''}${rims ? `<div class="gotheroes rims">${RANKS.map(r => face(P.photo, r[0])).join('')}</div>${all || flags ? '' : '<button class="gold" type="button" data-go="looks">Choose your border</button>'}` : ''}`;
 }
 TrinityAccount.ui = { gift, sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
 $('home').addEventListener('click', press);
