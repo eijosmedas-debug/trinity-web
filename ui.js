@@ -691,8 +691,8 @@ function layout() {
     box.style.left = (game.active ? Math.min(m.W - half - 3, Math.max(live.x, cx + edge)) : Math.max(half + 3, Math.min(live.x, cx - edge))) + 'px';
   }
   const close = m.phone && m.low + 58 > top - 38, slot = close && !$('pass-up').hidden ? m.W - 124 : close && !MX.on() ? m.W - you.offsetWidth - 16 : 0;      // next to your count when both share a line
-  $('say').style.left = slot ? m.W - 6 - slot / 2 + 'px' : ''; $('say').style.maxWidth = slot ? slot + 'px' : '';
-  $('say').style.top = Math.min(m.low + (m.phone ? 20 : 10), close ? top - (MX.on() ? MX.below(m) + 66 : 34) : 1e4) + 'px'; $('say').classList.toggle('close', close);
+  $('say').style.left = slot ? m.W - 6 - slot / 2 + 'px' : ''; $('say').style.maxWidth = slot ? slot + 'px' : ''; delete $('say').dataset.aside;
+  const sayTop = Math.min(m.low + (m.phone ? 20 : 10), close ? top - (MX.on() ? MX.below(m) + 66 : 34) : 1e4); $('say').classList.toggle('close', close); $('say').style.top = sayTop + 'px'; sayAt = { m, top: sayTop, hand: top - (MX.on() && m.phone ? MX.below(m) : 0) }; placeSay();
   const wheel = $('ask').classList.contains('wheel'), ws = wheelSize(m);
   $('ask').style.cssText = wheel ? `top:${m.cy}px;width:${ws}px;height:${ws}px` : `top:${$('ask').classList.contains('lean') ? m.low + (m.phone ? 20 : 6) : m.phone ? Math.max(172, m.cy - $('ask').offsetHeight / 2) : m.low + 6}px`;
   if (waiting?.kind === 'cards' || waiting?.slow) $('ask').style.top = Math.max(50, top - clear - (m.phone ? 46 : 8) - $('ask').offsetHeight) + 'px';      // clear of the cards you mark
@@ -875,9 +875,27 @@ async function big(text, ms = 700, tone = 'gold', plain = false) {      // plain
 
 /* ---------- messages ---------- */
 function say(text, log = true) {
-  $('say').textContent = text;
+  $('say').textContent = text; if (text) placeSay();
   if (!log || !text) return;
   $('log-list').prepend(entry(text));
+}
+/* A short message stands between the draw pile and your cards. One that would lie over your cards goes to the left of the draw pile
+   instead, where nothing is: as near as it gets without covering anything. On a phone there is no room beside it, so there it grows upwards. */
+let sayAt = null;      // where layout() wants it: {m, top: of the message, hand: of your cards}
+function placeSay() {
+  const e = $('say'); if (!sayAt || !e.textContent) return; const { m, top, hand } = sayAt;
+  e.classList.remove('aside'); e.style.top = top + 'px'; if (e.dataset.aside) { delete e.dataset.aside; e.style.left = e.style.maxWidth = ''; }
+  const h = e.offsetHeight; if (top + h <= hand + 3) return;
+  if (m.phone) { e.style.top = Math.max(58, hand - h - 6) + 'px'; return; }
+  const right = m.W / 2 - m.sw / 2 - 24, wide = Math.min(340, right - (m.W >= 1180 ? 236 : 10)); if (wide < 190) return;
+  e.dataset.aside = 1; e.classList.add('aside'); e.style.maxWidth = wide + 'px'; const w = e.offsetWidth, H = e.offsetHeight;
+  const taken = [...document.querySelectorAll('#seat0, #pass-up, #color, #spot-pile0, #spot-discard, #trays .tray, .seat.side, #penalty.on, #fates li')].filter(x => !x.hidden).map(x => x.getBoundingClientRect()).filter(r => r.width && r.height); let best = null;
+  for (let y = hand - H - 10; y > 60; y -= 8) for (let x = right - w; x >= 8; x -= 12) {
+    let cost = (right - w - x) + (hand - H - 10 - y) * 1.2; if (best && cost >= best.cost) break;
+    for (const r of taken) { const a = Math.min(x + w + 6, r.right) - Math.max(x - 6, r.left), b = Math.min(y + H + 6, r.bottom) - Math.max(y - 6, r.top); if (a > 0 && b > 0) cost += 60 + a * b * .5; }
+    if (!best || cost < best.cost) best = { x, y, cost };
+  }
+  e.style.left = best.x + 'px'; e.style.top = best.y + 'px';
 }
 /* One line of the log: who it is about in front, every card as its number and suit, and every augment with its sign. The cards come from
    what is happening (nowOn), and only those that everyone has seen, or that are yours. */
@@ -3531,7 +3549,7 @@ const on = {
     $('end-title').classList.toggle('won', mine.place === 1);
     const how = r => royal() ? r.status === 'eliminated' ? 'Eliminated' : r.status !== 'finished' ? ranking.every(x => x === r || x.status !== 'active') ? 'Last one standing' : plural(r.cards, 'card') + ' left' : r.led ? 'Fewest cards' : game.lastOne ? 'Last one standing' : 'Won before the final duel'
       : r.status === 'finished' ? r.led ? 'Fewest cards' : `Emptied ${r.p === 0 ? 'your' : 'their'} hand` : r.status === 'eliminated' ? 'Eliminated' : plural(r.cards, 'card') + ' left';
-    const set = MX.on() && MX.over(ranking), won = TrinityHome.result(ranking, !!set?.mine), placed = set ? set.order : ranking;
+    const set = MX.on() && MX.over(ranking), won = (scored(ranking, !!set?.done), TrinityHome.result(ranking, !!set?.mine)), placed = set ? set.order : ranking;
     const rows = placed.map(r => ({ p: r.p, me: r.p === 0, name: nameOf(r.p), face: heroes[r.p]?.html || '', note: set ? `${ordinal(r.place)} this game: ${how(r).replace(/^[A-Z]/, c => c.toLowerCase())}` : how(r), won: set ? set.wins(r.p) > 0 : r.place === 1, out: set ? false : r.status === 'eliminated', wins: set ? set.pips(r.p, r.place === 1) : '', had: set ? set.had(r.p) : '',
       extra: won.extra && r.p === 0 ? `<em class="extra" title="Extra rank points, for eliminations, four 6s or Death Grip">+${won.extra} points</em>` : '' }));
     // The groups: who has won a game of this match, and who has not. In a single game: who was eliminated, if they all come last.
@@ -3806,7 +3824,7 @@ function newGame() {
   M.warm();
   makeCards();
   makeSeats();
-  if (net?.resume) { shown = starters = true; curtain = null; }
+  if (net?.resume) { shown = starters = true; curtain = null; if (!scores.length) try { scores = JSON.parse(sessionStorage.getItem('trinity.scores')) || []; } catch { /* then without */ } }
   layout();
   if (net) TrinityOnline.run(human, { emit: how.emit, trade: swapBacks, settle: rejoin, cancel }); else g.run();
 }
@@ -3993,6 +4011,7 @@ $('b-add').addEventListener('click', () => { foes.push('rank'); cast = null; dra
 let starting = false;
 async function launch(seats, enter) {
   if (starting) return;
+  if (!document.body.classList.contains('playing')) { scores = []; keepScores(); }      // a new evening at a new table
   table = Array.isArray(seats) ? seats : null;
   MX.reset();
   starting = true;
@@ -4162,16 +4181,35 @@ const drawSound = () => {
   $('b-mute').textContent = S.muted ? 'Unmute' : 'Mute all';
   $('no-music').hidden = !(Object.values(S.tracks).some(t => t.gone) && Object.values(S.tracks).every(t => !t.el));
 };
-/* The two small windows at the top right, one at a time: the sound and the settings. */
-const BOXES = { 'sound-box': 'b-sound', 'set-box': 'b-set' }, openedBox = () => Object.keys(BOXES).find(id => !$(id).hidden);
+/* The small windows at the top right, one at a time: the score, the sound and the settings. */
+/* The score: how everybody has done in the games since you sat down at this table. scores: [{mode, over: this game ended a match, rows: [{name, place, face}]}],
+   kept for this window only, so that it is still there when you find your way back to a party. */
+let scores = [];
+const keepScores = () => { try { sessionStorage.setItem('trinity.scores', JSON.stringify(scores.slice(-30))); } catch { /* private window */ } };
+function scored(ranking, over) {
+  scores.push({ mode: TrinityHome.modeTitle(game.mode, TrinityHome.aram ? 'aram' : TrinityHome.mayhem) || 'Base game', over, rows: ranking.map(r => ({ name: nameOf(r.p), place: r.place, face: heroes[r.p]?.html || '' })).sort((a, b) => a.place - b.place) }); keepScores();
+}
+function drawScore() {
+  const g = game, now = g ? g.players.map(p => nameOf(p.i)) : [], same = s => s.rows.length === now.length && s.rows.every(r => now.includes(r.name)), esc = safeText, cell = p => `<td class="${p ? 'p' + p : ''}">${p || '–'}</td>`;
+  let first = scores.length; while (first > 0 && same(scores[first - 1])) first--;
+  const mine = scores.slice(first), before = scores.slice(0, first), most = innerWidth < 760 ? 4 : 7, shown = mine.slice(-most), set = MX.on() && MX.match;
+  const people = now.map((name, i) => { const got = mine.map(s => s.rows.find(r => r.name === name).place); return { i, name, wins: got.filter(p => p === 1).length, sum: got.reduce((a, b) => a + b, 0), last: shown.map(s => s.rows.find(r => r.name === name).place), pips: set ? set.wins[i] : 0 }; }).sort((a, b) => b.pips - a.pips || b.wins - a.wins || a.sum - b.sum || a.i - b.i);
+  const best = Math.max(0, ...people.map(p => set ? p.pips : p.wins)), at = mine.length - shown.length;
+  const won = scores.filter(s => s.rows[0]?.name === 'You').length;
+  $('score-body').innerHTML = (scores.length ? `<p class="sc-note">You have won ${won} of ${plural(scores.length, 'game')} at this table.</p>` : '') + (set ? `<p class="sc-note">First to ${TrinityMayhem.WINS} wins takes the match${set.done ? '. This one is decided' : ''}.</p>` : '')
+    + (mine.length || set ? `<table><thead><tr><th scope="col">Player</th>${shown.map((s, k) => `<th scope="col" title="${esc(s.mode)}">${at + k + 1}${s.over ? '<i title="A match ended here"></i>' : ''}</th>`).join('')}<th scope="col">${set ? 'Match' : 'Wins'}</th></tr></thead><tbody>${people.map(p => `<tr class="${p.i ? '' : 'me'}"><th scope="row"><span class="sc-face">${heroes[p.i]?.html || ''}</span><span>${esc(p.name)}</span>${best && (set ? p.pips : p.wins) === best ? '<em>Leads</em>' : ''}</th>${p.last.map(cell).join('')}<td class="sc-w">${set ? `<span class="pips" aria-label="${plural(p.pips, 'win')}">${Array.from({ length: Math.max(TrinityMayhem.WINS, p.pips) }, (_, k) => `<i class="${k < p.pips ? 'won' : ''}"></i>`).join('')}</span>` : p.wins}</td></tr>`).join('')}</tbody></table>${mine.length ? `<p class="sc-foot">The numbers are the places in each game. Latest: ${esc(mine.at(-1).mode)}, won by ${esc(mine.at(-1).rows[0].name === 'You' ? 'you' : mine.at(-1).rows[0].name)}.</p>` : '<p class="sc-foot">The first game is being played.</p>'}` : '')
+    + (before.length ? `<h3>${mine.length || set ? 'Before that, with others' : 'Previous games'}</h3><ol class="sc-old">${before.map((s, k) => ({ s, k })).reverse().slice(0, 12).map(({ s, k }) => `<li><b>Game ${k + 1}</b><small>${esc(s.mode)}</small><p>${s.rows.map(r => `<span class="${r.name === 'You' ? 'me' : ''} ${r.place === 1 ? 'p1' : ''}"><i>${r.place}</i>${esc(r.name)}</span>`).join('')}</p></li>`).join('')}</ol>` : '')
+    || '<p class="sc-foot">No game is finished yet. When one is, you see here who won and which place everybody took.</p>';
+}
+const BOXES = { 'score-box': 'b-score', 'sound-box': 'b-sound', 'set-box': 'b-set' }, openedBox = () => Object.keys(BOXES).find(id => !$(id).hidden);
 function openBox(id) {
-  if (id) { eye(null); MX.unshow(); drawSound(); }
+  if (id) { eye(null); MX.unshow(); drawSound(); if (id === 'score-box') drawScore(); }
   for (const [box, b] of Object.entries(BOXES)) { $(box).hidden = box !== id; $(b).setAttribute('aria-expanded', box === id); }
 }
 for (const [box, b] of Object.entries(BOXES)) $(b).addEventListener('click', () => openBox($(box).hidden ? box : null));
 /* A press outside only closes the window: it does not also play the card or press the button that lies there. */
 let closing = false;
-addEventListener('pointerdown', e => { closing = false; const box = openedBox(); if (box && !e.target.closest?.(`#${box}, #b-sound, #b-set`)) { openBox(null); closing = true; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+addEventListener('pointerdown', e => { closing = false; const box = openedBox(); if (box && !e.target.closest?.(`#${box}, #b-score, #b-sound, #b-set`)) { openBox(null); closing = true; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener('click', e => { if (closing && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } closing = false; }, true);
 addEventListener('keydown', e => { const box = e.key === 'Escape' && openedBox(); if (box) { e.stopImmediatePropagation(); openBox(null); $(BOXES[box]).focus(); } }, true);
 $('b-mute').addEventListener('click', () => { const S = TrinitySound; S.set(S.volume, !S.muted); drawSound(); if (!S.muted) sfx('turn'); });
