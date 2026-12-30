@@ -79,7 +79,8 @@ class Bot {
 
   /* ---------- a turn ---------- */
   async turn(game, p) {
-    await game.sleep(this.k.pace || 1, 'think');
+    // The first move of a turn comes after anything from no time at all to a second and a half, as it does with people. (What the best ones need to look ahead is part of it.)
+    if (this.began !== game.moves) { this.began = game.moves; await game.sleep(Math.max(0, game.random() * 1500 - (this.k.ahead ? this.k.ms || 450 : 0)), 'race'); } else await game.sleep(this.k.pace || 1, 'think');
     if (this.k.dull > 0 && this.k.dull < 1) this.easy = game.random() < this.k.dull;
     const aug = game.mayUse(p) && this.augment(game, p);
     if (aug) return { type: 'aug', id: aug };

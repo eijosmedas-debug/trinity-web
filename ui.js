@@ -890,13 +890,14 @@ function entry(text) {
   const say_ = nowOn?.type === 'roulette' && !/\d/.test(text) ? null : nowOn, cards = say_ && !say_.told && SEEN[say_.type]?.(say_.data) || [];
   const names = [...who.keys()].slice(1).map(forRegex), words = new RegExp(`(\\d+ × \\d+)|\\b(${Object.keys(NAMES).join('|')}) (\\d+)\\b|\\b(${Object.keys(NAMES).join('|')})\\b|(${[...AUG.keys()].sort((a, b) => b.length - a.length).map(forRegex).join('|')})|(?<![\\w])(${['You', 'you', ...names].join('|')})(?![\\w])`, 'g');
   const all = () => { shown = true; return `<span class="lcs">${cards.map(chip).join('')}</span>`; };
-  let html = '', at = 0;
+  let html = '', at = 0, quoted = false;      // quoted: from here it is what an augment says, and "you" is whoever has it
   for (const q of text.matchAll(words)) {
     const [t, many, s, n, suit, aug, name] = q; let put = safeText(t);
     if (many) { if (cards.length && !shown) put = all(); }
     else if (s) { if (cards.length && !shown) put = all(); else put = chip({ s: NAMES[s], n: +n }); }
     else if (suit) put = `<span class="ls" style="--c:var(--${NAMES[suit]})">${suitIcon(NAMES[suit])}${suit}</span>`;
-    else if (aug) { const id = AUG.get(aug); put = once.has(aug) ? put : `<span class="la ${id.split('-')[0]}"><i class="mx ico ${id.split('-')[0]}" style="background-image:url(art/aug-${id}.webp);--s:22px"></i>${put}</span>`; once.add(aug); }
+    else if (aug) { const id = AUG.get(aug); put = once.has(aug) ? put : `<span class="la ${id.split('-')[0]}"><i class="mx ico ${id.split('-')[0]}" style="background-image:url(art/aug-${id}.webp);--s:22px"></i>${put}</span>`; once.add(aug); if (/ uses? $/.test(text.slice(0, q.index))) quoted = true; }
+    else if (quoted) { /* just a word */ }
     else { const i = who.get(t === 'you' ? 'You' : t); if (first === null) { first = i; put = `<b>${put}</b>`; } else if (i !== first && !once.has(i)) { once.add(i); put = `<span class="lw">${heroes[i]?.html || ''}<b>${put}</b></span>`; } }
     html += safeText(text.slice(at, q.index)) + put; at = q.index + t.length; if ((many || s) && text[at] === '.') at++;
   }
@@ -1727,12 +1728,12 @@ function effect(html, ms, place) {
 }
 const animate = (e, frames, ms, more = {}) => e.animate(frames, { duration: ms, fill: 'both', easing: 'ease-out', ...more });
 
-/* What you have bought in the store plays instead of the standard animation, for what you do yourself (effects.js). */
+/* What you have bought in the store plays instead of the standard animation, for what you do yourself (effects.js). The others have some as well (home.js). */
 let fxVol = 1;
 const stageOf = () => document.querySelector('#theatre .stage');
 const FX = TrinityEffects({ get base() { return STAGED; }, smash: (...a) => smash(...a), mark: () => TrinityMark, $, wait, M, copy: e => plainCopy(e), panOf, speed: () => speed, token: () => TrinityHome.tokenArt(), ghost: () => TrinityHome.ghost(), sfx: (name, o, d) => sfx(name, { ...o, vol: (o?.vol || 1) * fxVol }, d), duck: ms => TrinitySound?.duck?.(ms),
   quake(power, ms = 380) { const e = stageOf(); if (!e) return quake(power, ms); if (!calm.matches) e.animate({ translate: Array.from({ length: 9 }, (_, i) => (i % 8 ? `${(Math.random() - .5) * power * 1.6 * (1 - i / 9)}px ${(Math.random() - .5) * power * 1.6 * (1 - i / 9)}px` : '0 0')) }, { duration: ms, easing: 'linear' }); } });
-const worn = (slot, p) => (p === 0 && !act && !calm.matches && TrinityHome.worn(slot)) || null;
+const worn = (slot, p) => (p >= 0 && !act && !calm.matches && TrinityHome.worn(slot, p)) || null;
 const actors = (from, to) => { const m = metrics(), g = game; return { W: m.W, H: m.H, k: m.phone ? .62 : 1, T: Math.max(.6, speed), me: handSpot(from), foe: handSpot(to), foeEl: $('seat' + to), live: () => g === game && !g.dead, hit() {} }; };
 TrinityHome.onstage = (id, slot, stage) => { unstage(); return FX.show(id, slot, stage); };
 TrinityHome.offstage = () => { unstage(); FX.stop(); };
@@ -1813,14 +1814,14 @@ function laurel({ icon, head, text, deed }, i = 0) {
   if (!calm.matches) e.animate({ opacity: [0, 1], transform: ['translateY(-14px) scale(.94)', 'none'] }, { duration: 320, delay: i * 180, fill: 'backwards', easing: 'ease-out' });
   setTimeout(async () => { if (!calm.matches) await e.animate({ opacity: [1, 0], transform: ['none', 'translateY(-10px)'] }, { duration: 300, fill: 'forwards' }).finished.catch(() => {}); e.remove(); }, 4400 + i * 500);
 }
-/* The end of a duel you have won, with an effect of your own instead of the gunshot. */
+/* The end of a duel, with an effect of the winner's own instead of the gunshot. */
 async function finisher(id, p, cards, duel) {
   const g = game, T = Math.max(.6, speed), strike = TrinitySound?.finale?.({ next: () => afterShot(game) }), lead = strike ? strike.hit : 1100 * T, t0 = performance.now();
   duel.knocked.forEach(a => { try { a.commitStyles(); } catch { /* not on screen */ } });
   const own = hold(cards), box = own.length ? boxOf(own.map(o => o.e)) : boxOf([$('seat' + p)]);
   duel.knocked.forEach(a => a.cancel());
   fxVol = strike ? .62 : 1;
-  const c = { ...actors(0, p), own, box, x: (box.l + box.r) / 2, y: (box.t + box.b) / 2, wide: Math.max(60, box.r - box.l), lead,
+  const c = { ...actors(duel.by, p), own, box, x: (box.l + box.r) / 2, y: (box.t + box.b) / 2, wide: Math.max(60, box.r - box.l), lead,
     async blow() { await wait(Math.max(0, lead * .7 - (performance.now() - t0))); await wait(Math.max(0, strike ? Math.min(lead * .3 + 500, strike.left()) : lead - (performance.now() - t0))); },      // by the sound itself: it may have started late
     hit() { duel.things.forEach((e, i) => animate(e, { opacity: [1, 0] }, i ? 700 * T : 90 * T)); $('seat' + p).animate({ filter: ['brightness(2.2)', 'brightness(1)'] }, 320 * T); } };
   try { await FX.finish[id](c); } finally { fxVol = 1; }
@@ -3272,11 +3273,12 @@ const on = {
     if (own) { const m = metrics(); FX.six[own]({ ...actors(p, 0), ...landings(p), W: m.W, H: m.H, count: thrownLast.laid }); } else againCircle();
     await wait((p === 0 ? 450 : 950) * speed);      // you may already pick your next card
   },
-  async play({ p, cards, count, chained, extra }) {
+  async play({ p, cards, count, chained, extra, quiet }) {
     const n = cards[0].n, many = cards.length > 1 ? `${cards.length} × ${n}` : cardName(cards[0]);
     if (extra) sfx('added');
     thrownLast = { n, count, laid: cards.length + (extra ? thrownLast.laid : 0), chained: chained || !!extra && thrownLast.chained };
     say(extra ? `${nameOf(p)} ${verb(p, 'add', 'adds')} ${many}: ${count} together.` : `${nameOf(p)} ${verb(p, 'play', 'plays')} ${many}.${chained ? ` Fresh card: counts as ${count}.` : ''}`);
+    if (quiet === 'off' && game.nofx && !extra) say(`No effect: ${game.nofx.by === 0 ? 'your' : nameOf(game.nofx.by) + '’s'} Power Switch has turned card effects off.`);
     dropped = null;
     if (!game.lock) tint = null;
     await throwDown(cards);
@@ -3409,7 +3411,7 @@ const on = {
     pending = owing();
     say(`${nameOf(owes)} must answer with a 7 or ${game.rules.arms ? 'discard' : 'draw'} ${pending}.`);
     layout();
-    { const own = worn('seven', p), g = game; if (own) { await FX.seven[own](actors(0, owes)); if (g !== game) return; } }
+    { const own = worn('seven', p), g = game; if (own) { await FX.seven[own](actors(p, owes)); if (g !== game) return; } }
     sfx('penalty', { n: pending });
     raisePenalty();
     await wait(800 * speed);
@@ -3418,7 +3420,7 @@ const on = {
     const g = game, own = worn('eight', p);
     for (const [k, i] of who.entries()) {      // one after the other, each with a blow of its own
       say(`${nameOf(i)} ${verb(i, 'are', 'is')} skipped${game.duel?.final && who.indexOf(i) === k ? `, and that costs ${i === 0 ? 'you' : 'them'} a turn` : ''}.`);
-      if (own) FX.eight[own]({ ...actors(0, i), nth: k }); else skipSign(i, k);
+      if (own) FX.eight[own]({ ...actors(p, i), nth: k }); else skipSign(i, k);
       await wait((k < who.length - 1 ? 850 : 950) * speed);
       if (g !== game) return;
     }
@@ -3567,6 +3569,9 @@ function rehearse() {
   FX.five[worn('five', 0)]?.warm?.();
   for (const slot of ['duel', 'finish', 'win', 'eight', 'seven', 'revive']) if (worn(slot, 0)) FX.warm(slot, worn(slot, 0)); FX.warm('win', 'standard'); if (TrinityHome.mayhem) FX.warm('revive', 'standard'); FX.breeze?.warm(); if (worn('duel', 0) === 'shadow') FX.wind?.warm();
   FX.zeroWarm?.('verdict'); if (TrinityHome.mayhem) FX.aim?.warm(); if (worn('zero', 0)) FX.zeroWarm?.(worn('zero', 0));
+  // What the others wear, one thing at a time.
+  const theirs = new Set(); for (let i = 1; i <= lineup().length; i++) for (const slot of ['duel', 'finish', 'win', 'zero', 'five', 'four']) { const id = worn(slot, i); if (id) theirs.add(slot + ' ' + id); }
+  [...theirs].forEach((x, i) => setTimeout(() => { const [slot, id] = x.split(' '); if (slot === 'five') FX.five[id]?.warm?.(); else if (slot === 'four') FX.paint?.(id); else FX.warm(slot, id); if (id === 'shadow') FX.wind?.warm(); }, 300 + i * 200));
 }
 setTimeout(() => M.warm(), 600);      // so that the first effect does not have to wait for it
 /* A bullet hits the screen: it cracks like glass around the middle, and then the pieces blow

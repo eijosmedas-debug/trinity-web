@@ -277,7 +277,7 @@ function partyStop() {
 /* The tournament and test games are for one. */
 function aloneOnly() { if (!Net.party || !party.mates.length) return false; soon('You are in a party', 'This is for one player. Leave the party first.'); return true; }
 /* ---------- the line to the server ---------- */
-Net.me = () => ({ name: P.name, photo: P.photo, border: P.border, banner: P.banner || '', title: P.title || '', rank: RANKS[tier()][1], augs: Object.keys(P.augs), staying: store.get('stay', false) === true, open: party.open, mode, mayhem, aram, mods: modsActive() });
+Net.me = () => ({ name: P.name, photo: P.photo, border: P.border, banner: P.banner || '', title: P.title || '', fx: P.fx || {}, rank: RANKS[tier()][1], augs: Object.keys(P.augs), staying: store.get('stay', false) === true, open: party.open, mode, mayhem, aram, mods: modsActive() });
 Net.onparty = first => {
   const n = Net.party; party.on = !!n || Net.state === 'joining';
   if (n) {
@@ -1205,17 +1205,30 @@ function person(name) {
   sheet(name, `<div class="person"><div class="p-bn">${banner(flags[name.length % flags.length], wears(who, who.tier), RANKS[who.tier][0])}</div><div><p class="p-rank">${gem((who.tier * 4 + (who.tier < 8 ? who.div : 0)) * STEP)}<b>${rankOf(who)}</b><small>#${x.tag} · Level ${x.lv}</small></p><p class="p-about">${esc(who.about)}</p><p><b>${s.name}.</b> ${s.text}</p></div></div>
     <dl class="p-nums">${[['Leaderboard', nth(x.at)], ['Games', num(x.games)], ['Wins', num(x.wins)], ['Win rate', Math.round(100 * x.wins / Math.max(1, x.games)) + '%'], ['Met you', met[0] ? `${num(met[0])} ${met[0] === 1 ? 'time' : 'times'}` : 'Not yet'], ['Won against you', num(met[1])]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`);
 }
+/* The animations of the others: from Silver up they have some from the store. Two of them there, one more or fewer, and another one with every rank. Always the
+   same ones for the same member, and everybody at a table of friends sees the same. The very best may own an Ultimate one. */
+const SHOWN = Object.keys(W.SLOTS).filter(s => s !== 'next' && Object.values(W.EFFECTS).some(x => x.slot === s));
+function showsOf(name, t) {
+  if (!(t >= 2)) return {};
+  let h = 2166136261; for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const rnd = () => { h = h + 0x6D2B79F5 | 0; let x = Math.imul(h ^ h >>> 15, 1 | h); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }, any = l => l.splice(Math.floor(rnd() * l.length), 1)[0];
+  const n = Math.max(1, t + Math.floor(rnd() * 3) - 1), left = [...SHOWN], fx = {};
+  for (let i = 0; i < n && left.length; i++) { const s = any(left); fx[s] = any(Object.keys(W.EFFECTS).filter(id => W.EFFECTS[id].slot === s && (t >= 7 || W.EFFECTS[id].rarity !== 'ultimate'))); }
+  return fx;
+}
 /* Hero, border and banner of everyone at the table. */
 let looks = [];
 function dressAll(players) {
   const used = new Set([P.photo]), rest = Object.keys(PHOTOS);
   // Everyone wears their own, and nobody the same as somebody else at the table.
-  return looks = players.map((p, i) => {
+  looks = players.map((p, i) => {
     if (i === 0) return { name: P.name, title: P.title || '', banner: P.banner, photo: P.photo, border: P.border };
     if (p.look) return { name: p.name, title: p.look.title || '', photo: PHOTOS[p.look.photo] || /^[a-z0-9-]+$/i.test(p.look.photo) ? p.look.photo : 'king', border: RANKS.some(r => r[0] === p.look.border) ? p.look.border : 'iron', banner: p.look.banner || 'first', rank: p.look.rank };
     const who = TrinityRoster.person(p.name), t = p.who?.tier, own = who || p.who, photo = wears(own, t ?? 3, rest[(i * 3 + P.games) % rest.length], used); used.add(photo);
     const flags = BOT_FLAGS[t ?? 0]; return { name: p.name, title: own?.title || '', photo, rank: t === undefined ? '' : rankOf(p.who), border: t === undefined ? BOT_LOOK[p.level][0] : RANKS[t][0], banner: t === undefined ? BOT_LOOK[p.level][1] : flags[p.name.length % flags.length] };
   });
+  looks.forEach((l, i) => { if (i) l.fx = players[i].look ? players[i].look.fx || {} : showsOf(l.name, RANKS.findIndex(r => r[0] === l.border)); });
+  return looks;
 }
 /* The same looks at the table as on the loading screen before it. */
 function heroes(players) {
@@ -1297,7 +1310,7 @@ window.TrinityHome = {
   refresh: () => { if (!$('home').hidden) draw(); }, nextCup: () => { if (P.cup?.state === 'in') GO.cup(); }, load, heroes, fill: () => fill($('end')), tier: () => tier(), rank: () => Math.min(8, P.points / TIER), person, picture, note, fresh, result, player: P,
   risen() { const r = risen; risen = null; return r && { photo: `art/avatar-${P.photo}.webp`, from: rankArt(r.from), to: rankArt(r.to) }; }, rankArt,
   partyStop, leads, sat() { match = false; trial = null; }, guests: () => [], onquit() {}, onplay() {}, onsetup() {}, oncards() {}, ondress() {}, async onstage() {}, offstage() {},
-  worn: slot => wearing(slot), tokenArt: () => tokenPic(P.token), ghost: () => face('knight', 'silver'),
+  worn: (slot, i = 0) => { if (!i) return wearing(slot); const id = looks[i]?.fx?.[slot]; return W.EFFECTS[id]?.slot === slot ? id : null; }, tokenArt: () => tokenPic(P.token), ghost: () => face('knight', 'silver'),
   augments: () => Object.keys(P.augs), get trial() { return trial; }, get mode() { return Net.table ? Net.table.mode : match ? 'classic' : trial ? trial.mode : mayhem && aram ? rolled || 'classic' : mode; }, get picked() { return mode; }, get drawsMode() { return !Net.table && !match && !trial && mayhem && aram; }, rollMode, get mods() { return trial && !Net.table && !match ? trial.mods : []; }, get modsOn() { return modsActive(); }, setModsOn, modeOpen, opensAt: id => OPENS[id] || 1, get aramAt() { return reached(ARAM_AT) ? 0 : ARAM_AT; }, get modsAt() { return reached(MODS_AT) ? 0 : MODS_AT; }, get rollMods() { return !Net.table && !match && !trial && modsActive(); }, get mayhem() { return Net.table ? Net.table.mayhem : !!trial || !match && mayhem; }, get aram() { return Net.table ? Net.table.aram : !trial && !match && mayhem && aram; }, setMayhem, modeTitle, get cup() { return match; }, setMode(id) { match = false; trial = null; setMode(id); },
 };
 TrinityAccount.ui = { sheet, redraw: () => { if (!$('home').hidden) draw(); }, idle: () => !$('home').hidden && !$('sheet').open && !$('opening').open };
