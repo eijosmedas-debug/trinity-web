@@ -590,3 +590,5 @@ body.theatre :is(#under, #magic, #fx) { z-index: 72; } .sc { position: absolute;
 /* a long message, beside the draw pile instead of over your cards */
 #say.aside { transform: none; text-align: left; font-size: 15px; line-height: 1.36; padding: 8px 13px; border: 1px solid #d9ae6255; border-left: 3px solid var(--gold); background: #14100df0; }
 @media (max-width: 760px) { #b-score { min-width: 40px; padding: 0; justify-content: center; } #b-score span { display: none; } #score-box { padding: 14px 10px; } #score-box tbody th { gap: 9px; padding-left: 6px; } #score-box em { display: none; } }
+
+#ask.fresh #ask-options button { opacity: .5; cursor: default; } #ask-options button { transition: opacity .2s; }

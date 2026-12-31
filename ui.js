@@ -705,6 +705,7 @@ function layout() {
   const sayTop = Math.min(m.low + (m.phone ? 20 : 10), close ? top - (MX.on() ? MX.below(m) + 66 : 34) : 1e4); $('say').classList.toggle('close', close); $('say').style.top = sayTop + 'px'; sayAt = { m, top: sayTop, hand: top - (MX.on() && m.phone ? MX.below(m) : 0) }; placeSay();
   const wheel = $('ask').classList.contains('wheel'), ws = wheelSize(m);
   $('ask').style.cssText = wheel ? `top:${m.cy}px;width:${ws}px;height:${ws}px` : `top:${$('ask').classList.contains('lean') ? m.low + (m.phone ? 20 : 6) : m.phone ? Math.max(172, m.cy - $('ask').offsetHeight / 2) : m.low + 6}px`;
+  if ($('ask').moved && !wheel && !$('ask').classList.contains('lean') && !$('ask').hidden) $('ask').style.top = askTop(parseFloat($('ask').style.top), m) + 'px';
   if (waiting?.kind === 'cards' || waiting?.slow) $('ask').style.top = Math.max(50, top - clear - (m.phone ? 46 : 8) - $('ask').offsetHeight) + 'px';      // clear of the cards you mark
   const rl = game.roundsLeft(), yours = !game.duel || !game.duel.final && game.duel.a !== 0 && game.duel.b !== 0 ? null : game.turnsLeft(0), waits = game.paused ? game.turnsLeft(0) !== null && yours === null ? game.turnsLeft(0) : game.paused.left?.get(0) ?? game.paused.rounds : 0;
   $('rounds').textContent = rl === null || game.over ? '' : `${game.duel.final ? 'Final duel' : 'Duel'}: ${yours === null ? `${plural(rl, 'round')} left` : yours === 1 && game.turn === 0 && !game.duel.fresh ? 'your last turn' : `${m.phone ? '' : 'you have '}${yours ? plural(yours, 'turn') : 'no turns'} left`}${game.paused ? m.phone ? ` (final: ${waits})` : `. In the final duel after it: ${waits}` : ''}`;
@@ -1068,7 +1069,7 @@ function answer(value) {
   const w = waiting;
   if (!w) return;
   waiting = null;
-  $('ask').hidden = true;
+  leftAsk(); $('ask').hidden = true;
   w.resolve(value);
 }
 /* Battle Royale: your last card would put you out. The first try only warns you. */
@@ -1150,7 +1151,7 @@ function layOpen(cards) {
   dropped = { ids: cards.map(x => x.id), spot: 'pile' + game.active, held: true };
   const done = value => {
     picks = c && { kind: c.kind, value };
-    holding = null; dropped.held = false; waiting = null; $('ask').hidden = true; tally.used();
+    holding = null; dropped.held = false; waiting = null; leftAsk(); $('ask').hidden = true; tally.used();
     tip();
     turn.resolve({ type: 'play', cards, settled: true });
   };
@@ -1505,7 +1506,16 @@ const need = (kind, extra = {}) => new Promise(resolve => {
   layout();
   tip();
 });
+/* One question can follow straight on another. A click that was meant for the first must not answer the second: that one stands in another
+   place (askTop), and its buttons take no clicks for a moment. */
+let lastAsk = null, askReady = 0;
+function leftAsk() { if (!$('ask').hidden && $('ask-options').childElementCount) { const r = $('ask').getBoundingClientRect(); lastAsk = { top: r.top, bottom: r.bottom, at: performance.now() }; } }
+const askTop = (top, m) => { const h = $('ask').offsetHeight, l = $('ask').moved; if (!l || top > l.bottom + 6 || top + h < l.top - 6) return top; const up = l.top - h - 16; return up >= 50 ? up : Math.min(l.bottom + 16, m.H - m.bar - h - 6); };
 function choices(text, list) {
+  leftAsk();
+  const soon = !!lastAsk && performance.now() - lastAsk.at < 2500 && list.length > 0;
+  $('ask').moved = soon ? lastAsk : null; askReady = soon ? performance.now() + 600 : 0;
+  $('ask').classList.toggle('fresh', soon); if (soon) setTimeout(() => $('ask').classList.remove('fresh'), 600);
   $('ask').querySelectorAll('.time, .undo').forEach(x => x.remove());
   $('ask').classList.remove('wheel', 'lean');
   $('ask-text').textContent = text;
@@ -1515,7 +1525,7 @@ function choices(text, list) {
     b.type = 'button';
     if (o.suit) { b.className = 'suit-b'; b.style.setProperty('--c', `var(--${o.suit})`); b.innerHTML = suitIcon(o.suit); }
     b.append(o.label);
-    b.addEventListener('click', () => answer(o.value));
+    b.addEventListener('click', () => { if (performance.now() >= askReady) answer(o.value); });
     $('ask-options').append(b);
   }
   $('say').textContent = '';
